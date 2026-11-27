@@ -5,7 +5,9 @@ Mac. Only the last step changes anything.
 
 ## 1. Run the demo
 
-Install `IntuneOnboard-<version>.pkg`, then:
+Download `IntuneOnboard-<version>.pkg` from the
+[latest release](https://github.com/JordyThery/IntuneOnboard/releases/latest),
+install it, then:
 
 ```sh
 open -a "Intune Onboard.app" --args --demo provisioning
@@ -134,17 +136,23 @@ Save as `wrap.py` and run
 `python3 wrap.py my-settings.plist my-profile.mobileconfig`:
 
 ```python
-import plistlib, sys, uuid
+import os, plistlib, sys, uuid
 settings = plistlib.load(open(sys.argv[1], "rb"))
 domain = "be.jordythery.intuneonboard"
+# Fixed UUIDs, made once from the settings file's name: re-wrapping after an
+# edit gives the same UUIDs, so Intune updates the profile instead of treating
+# it as a new one. Rename the settings file to get a new profile.
+name = os.path.basename(sys.argv[1])
+seed = uuid.uuid5(uuid.NAMESPACE_URL, f"{domain}/{name}")
 payload = dict(settings, PayloadType=domain,
                PayloadIdentifier=f"{domain}.settings",
-               PayloadUUID=str(uuid.uuid4()), PayloadVersion=1,
+               PayloadUUID=str(uuid.uuid5(seed, "payload")).upper(),
+               PayloadVersion=1,
                PayloadDisplayName="Intune Onboard settings")
 plistlib.dump({"PayloadContent": [payload], "PayloadType": "Configuration",
                "PayloadIdentifier": f"{domain}.profile",
-               "PayloadUUID": str(uuid.uuid4()), "PayloadScope": "System",
-               "PayloadVersion": 1,
+               "PayloadUUID": str(uuid.uuid5(seed, "profile")).upper(),
+               "PayloadScope": "System", "PayloadVersion": 1,
                "PayloadDisplayName": "Intune Onboard"},
               open(sys.argv[2], "wb"))
 ```
@@ -183,6 +191,10 @@ erase.
 Deploy the settings profile before the package. Without it, the app waits ten
 minutes for configuration and then retries at the next login.
 
+Enable **Await Final Configuration** in the Automated Device Enrollment profile,
+so Setup Assistant waits for the configuration and the provisioning window has
+a pane to appear over.
+
 Erase and enroll the Mac. Press **⌘L** during Setup Assistant to follow the
 log.
 
@@ -196,26 +208,29 @@ See [`Operations.md`](Operations.md) for the full deployment reference.
 | "Waiting for the configuration profile…" | The profile has not arrived, or is assigned to a user group. |
 | Upload error `-2016341103` | The Preference file template was used; use Custom. |
 | "Configuration invalid" | A misspelled or outdated key; the message gives its path. |
-| Provisioning does not run again | It already completed. Run `sudo onboardd reset --device` to repeat it. |
+| Provisioning does not run again | It already completed. Run `sudo "$ONBOARDD" reset --device` to repeat it. |
 | Steps succeed but nothing changes | `dryRun` is still set. |
 | `validate-config` reports 0 items | The `.mobileconfig` was validated instead of the `.plist`. |
 | A Dock app was not added | It is not installed; missing apps are skipped. |
 | A failed item did not stop provisioning | It is not `required`. Failed items are retried up to three times, then offered with **Try again** at next login. |
 
+`onboardd` isn't on the `PATH`; set it once:
+
 ```sh
-sudo onboardd status
+ONBOARDD="/Applications/Utilities/Intune Onboard.app/Contents/MacOS/onboardd"
+sudo "$ONBOARDD" status
 sudo cat /var/log/IntuneOnboard/onboard.log
 ```
-
-`onboardd` is at
-`/Applications/Utilities/Intune Onboard.app/Contents/MacOS/onboardd`.
 
 ## Starting over
 
 ```sh
-sudo onboardd reset --device                                     # provisioning
-rm ~/Library/Application\ Support/IntuneOnboard/state/user.json  # onboarding, current user
-sudo sh uninstall.sh                                             # everything
+sudo "$ONBOARDD" reset --device          # provisioning
+sudo "$ONBOARDD" reset --user <name>     # onboarding, that user
+sudo sh Scripts/uninstall.sh             # everything
 ```
+
+`uninstall.sh` isn't installed on the Mac: run it from a copy of the
+repository, or of the release's source.
 
 Steps already in their desired state complete without being repeated.
