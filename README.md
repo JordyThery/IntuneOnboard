@@ -66,13 +66,14 @@ open -a "Intune Onboard.app" --args --demo onboarding
 
 Intune Onboard contacts only:
 
-- the download hosts of the apps your Installomator labels install;
-- the `logo`, icon, wallpaper and `help` URLs in your profile;
+- the download hosts of the apps your Installomator labels install (the
+  example's `rosetta2` label uses Apple's software update service);
+- the `logo`, icon and wallpaper URLs in your profile;
 - the hosts in `network.requiredURLs` and `network.warnURLs`;
-- whatever your own script items download (the example's Rosetta 2 item uses
-  Apple's software update service).
+- whatever your own script items download.
 
-It sends no analytics and has no server of its own.
+The `help` URL is only shown as a QR code; the app doesn't open it. It sends
+no analytics and has no server of its own.
 
 ## Building
 
@@ -124,6 +125,10 @@ Bundled, unmodified, under the Apache License 2.0:
 | dockutil | [kcrawford/dockutil](https://github.com/kcrawford/dockutil) | 3.1.3 | Dock |
 | desktoppr | [scriptingosx/desktoppr](https://github.com/scriptingosx/desktoppr) | v0.5 | Wallpaper |
 | utiluti | [scriptingosx/utiluti](https://github.com/scriptingosx/utiluti) | v1.5 | Default apps |
+
+`onboardd` is built with
+[swift-argument-parser](https://github.com/apple/swift-argument-parser)
+(Apache License 2.0 with Runtime Library Exception).
 
 Swedish and `existingMacs` were contributed by
 [@peterwreiber](https://github.com/peterwreiber).
