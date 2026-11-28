@@ -32,6 +32,9 @@ Assign everything to the same **device** group, in this order.
 If the package arrives before the profile, the app waits ten minutes for it,
 then retries at the next login.
 
+Enable **Await Final Configuration** in the Automated Device Enrollment profile,
+so Setup Assistant waits and the provisioning window has a pane to appear over.
+
 ## Status reporting
 
 The custom attribute reports both stages:
@@ -77,8 +80,8 @@ item rosetta: success
 ## Running again
 
 ```sh
-sudo "$ONBOARDD" reset --device                                  # provisioning
-rm ~/Library/Application\ Support/IntuneOnboard/state/user.json  # onboarding, current user
+sudo "$ONBOARDD" reset --device          # provisioning
+sudo "$ONBOARDD" reset --user <name>     # onboarding, that user
 ```
 
 Steps already in their desired state complete without being repeated.
@@ -91,7 +94,8 @@ reboot. State is kept: completed provisioning and onboarding do not run again.
 ## Uninstalling
 
 ```sh
-sudo sh uninstall.sh
+sudo sh Scripts/uninstall.sh
 ```
 
-Removes the app, the launchd jobs, all state and logs.
+Run it from a copy of the repository (or the release's source): the package
+doesn't install it. It removes the app, the launchd jobs, all state and logs.

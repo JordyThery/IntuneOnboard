@@ -100,7 +100,7 @@
 					<string>https://example.com/support</string>
 				</dict>
 				<key>logo</key>
-				<string>/Library/Application Support/Contoso/logo.png</string>
+				<string>https://example.com/branding/logo.png</string>
 				<key>name</key>
 				<string>Contoso</string>
 			</dict>

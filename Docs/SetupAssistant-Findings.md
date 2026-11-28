@@ -21,8 +21,9 @@ Technical notes on showing the provisioning window during Setup Assistant.
 - The window is `.titled` with a hidden titlebar, not `.borderless`: a
   borderless window cannot become key and would not receive ⌃⌥⌘Q or ⌘L.
 - Setup Assistant draws its card inside a single full-screen window, so there
-  is no card window to match. The provisioning window is 800×600, centred on
-  the primary display.
+  is normally no card window to match. When a smaller Setup Assistant window
+  exists, the provisioning window matches it; otherwise it is 800×600, centered
+  on the primary display.
 - A separate borderless window on each display, just below the provisioning
   window, blocks clicks elsewhere. It sits below the menu bar, leaving
   Setup Assistant's accessibility options reachable.

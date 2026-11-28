@@ -68,7 +68,8 @@ The decision is taken once, before the first run, and stored in
 `device.json` (`skippedAsExisting`), so a new Mac never turns into an
 existing one later. Turning the rule off afterwards does not undo it. To run
 a skipped Mac anyway, give it a profile without `skip`, then run
-`sudo onboardd reset --device --user <name>`; with `skip` still on, the
+`sudo "$ONBOARDD" reset --device --user <name>` (`$ONBOARDD` is the daemon's
+path; see Validating); with `skip` still on, the
 Mac is classified again and skipped again.
 
 Deploy the profile before or together with the package. Without it, an
@@ -216,7 +217,7 @@ removed when all steps are done. Preview with
 | `icon` | icon | per kind | |
 | `required` | bool | `true` | A failure withholds the completion marker. |
 | `enabled` | bool | `true` | Disabled items are skipped. |
-| `timeout` | int | per kind | Seconds. Provisioning items only. |
+| `timeout` | int | per kind | Seconds. Used by provisioning items; accepted on onboarding items but has no effect there. |
 | `validatePath` | string | — | Must exist after the item succeeds, or it fails. |
 
 Onboarding items also accept `mode` (`automatic` or `interactive`) and
@@ -340,8 +341,9 @@ Removes the signed-in user from the admin group.
 world-writable:
 
 ```sh
+ONBOARDD="/Applications/Utilities/Intune Onboard.app/Contents/MacOS/onboardd"
 sudo install -o root -g wheel -m 644 my-settings.plist /tmp/check.plist
-sudo onboardd validate-config --path /tmp/check.plist
+sudo "$ONBOARDD" validate-config --path /tmp/check.plist
 ```
 
 Validate the bare `.plist`; a wrapped `.mobileconfig` reports `0` items. For

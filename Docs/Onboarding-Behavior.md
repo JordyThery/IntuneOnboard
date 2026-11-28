@@ -1,4 +1,4 @@
-# Onboarding behaviour
+# Onboarding behavior
 
 How each onboarding step is evaluated and applied. Keys are in
 [`Configuration.md`](Configuration.md).

@@ -54,7 +54,7 @@ public struct OnboardingActionContext: Sendable {
 }
 
 /// Performs onboarding steps as the signed-in user. See
-/// Docs/Onboarding-Behaviour.md.
+/// Docs/Onboarding-Behavior.md.
 public struct OnboardingActionRunner: OnboardingActing {
     private let context: OnboardingActionContext
 

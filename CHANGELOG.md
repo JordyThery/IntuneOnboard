@@ -7,14 +7,15 @@
 - `existingMacs`: for rolling out to Macs already in use. A Mac set up at
   least `setupOlderThanHours` (default 24) before the first run is marked
   complete without running either stage or showing anything, and reports
-  `provisioning: skipped (existing Mac)`.
+  `provisioning: skipped (existing Mac)`. Contributed by
+  [@peterwreiber](https://github.com/peterwreiber).
 
 ## 1.1.0 — 2026-11-16
 
 ### Added
 
 - Swedish (`sv`) for the app's own text, the demo scenarios and the example
-  profiles.
+  profiles. Contributed by [@peterwreiber](https://github.com/peterwreiber).
 
 ### Fixed
 
@@ -27,7 +28,7 @@
 - Upgrades and `uninstall.sh` left the login agent running in Setup
   Assistant's `_mbsetupuser` session.
 
-## 1.0.2
+## 1.0.2 — 2026-10-05
 
 ### Fixed
 
@@ -59,7 +60,7 @@
 - Onboarding helpers run only from the app bundle.
 - `reset --user` rejects names containing path separators.
 
-## 1.0.1
+## 1.0.1 — 2026-09-29
 
 First public release.
 

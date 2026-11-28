@@ -39,11 +39,11 @@ xcodebuild archive \
 
 APP_IN_ARCHIVE="$ARCHIVE_PATH/Products/Applications/Intune Onboard.app"
 
-# Apache-2.0 requires distributing the licences. Installomator's is copied
+# Apache-2.0 requires distributing the licenses. Installomator's is copied
 # with its folder; the helpers' go to Contents/Resources/Licenses (not
 # Contents/Helpers, which is code-signed file by file). Must run before the
 # bundle is re-signed.
-copy_vendor_licences() {
+copy_vendor_licenses() {
     local app="$1"
     local destination="$app/Contents/Resources/Licenses"
     mkdir -p "$destination"
@@ -51,7 +51,7 @@ copy_vendor_licences() {
         local source="$REPO_ROOT/Vendor/$tool/LICENSE"
         if [[ ! -f "$source" ]]; then
             echo "ERROR: $tool ships in the app but $source is missing." >&2
-            echo "       Apache-2.0 requires distributing the licence." >&2
+            echo "       Apache-2.0 requires distributing the license." >&2
             exit 1
         fi
         install -m 0644 "$source" "$destination/$tool-LICENSE.txt"
@@ -60,7 +60,7 @@ copy_vendor_licences() {
         echo "ERROR: Installomator ships without its LICENSE." >&2
         exit 1
     fi
-    echo "==> Vendor licences placed in Contents/Resources/Licenses"
+    echo "==> Vendor licenses placed in Contents/Resources/Licenses"
 }
 
 if [[ -n "${DEVELOPER_ID_APP:-}" ]]; then
@@ -77,7 +77,7 @@ if [[ -n "${DEVELOPER_ID_APP:-}" ]]; then
         | tail -5
     APP_PATH="$EXPORT_DIR/Intune Onboard.app"
 
-    copy_vendor_licences "$APP_PATH"
+    copy_vendor_licenses "$APP_PATH"
 
     # One signer and hardened runtime for every binary in the bundle.
     HELPERS_DIR="$APP_PATH/Contents/Helpers"
@@ -118,7 +118,7 @@ if [[ -n "${DEVELOPER_ID_APP:-}" ]]; then
 else
     echo "==> No DEVELOPER_ID_APP set: using archive output unsigned"
     APP_PATH="$APP_IN_ARCHIVE"
-    copy_vendor_licences "$APP_PATH"
+    copy_vendor_licenses "$APP_PATH"
 fi
 
 echo "==> Building payload"

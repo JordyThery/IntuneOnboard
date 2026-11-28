@@ -1,7 +1,17 @@
+<p align="center">
+  <img src="Docs/icon.png" width="128" alt="Intune Onboard app icon">
+</p>
+
 # Intune Onboard
 
-Profile-driven enrollment for Macs managed by Microsoft Intune: a SwiftUI app
-and a root daemon, configured by a single configuration profile.
+*Profile-driven enrollment for Macs managed by Microsoft Intune.*
+
+[![Latest release](https://img.shields.io/github/v/release/JordyThery/IntuneOnboard?label=release)](https://github.com/JordyThery/IntuneOnboard/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/JordyThery/IntuneOnboard/total)](https://github.com/JordyThery/IntuneOnboard/releases)
+![macOS 15+](https://img.shields.io/badge/macOS-15%2B-blue)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+A SwiftUI app and a root daemon, configured by a single configuration profile.
 
 | Stage | When | Runs as | Does |
 |---|---|---|---|
@@ -17,9 +27,18 @@ omitted.
 
 ## Requirements
 
-- macOS 15 or later.
+- macOS 15 or later, on Apple silicon or Intel.
 - Automated Device Enrollment for the provisioning stage.
 - Settings delivered as a device-assigned **Custom** configuration profile.
+
+## Installation
+
+Download `IntuneOnboard-<version>.pkg` from the
+[latest release](https://github.com/JordyThery/IntuneOnboard/releases/latest)
+and deploy it in Intune as a **required** line-of-business app, after the
+settings profile. [`Docs/GettingStarted.md`](Docs/GettingStarted.md) walks
+through it; [`Docs/Operations.md`](Docs/Operations.md) lists the installed
+files and where state and logs are kept.
 
 ## Documentation
 
@@ -28,7 +47,11 @@ omitted.
 | [`Docs/GettingStarted.md`](Docs/GettingStarted.md) | First deployment, step by step |
 | [`Docs/Configuration.md`](Docs/Configuration.md) | Every profile key |
 | [`Docs/Operations.md`](Docs/Operations.md) | What to deploy, status reporting, troubleshooting |
+| [`Docs/Onboarding-Behavior.md`](Docs/Onboarding-Behavior.md) | How each onboarding step is evaluated and applied |
+| [`Docs/SetupAssistant-Findings.md`](Docs/SetupAssistant-Findings.md) | How the provisioning window behaves over Setup Assistant |
+| [`Docs/TestRunbook.md`](Docs/TestRunbook.md) | Building, signing and testing a release on hardware |
 | [`Deploy/`](Deploy/) | Example profiles, background-items profile, Intune custom attribute |
+| [`ROADMAP.md`](ROADMAP.md) | What's planned next |
 
 ## Trying it
 
@@ -38,6 +61,19 @@ Both stages run without a profile or daemon, against an in-memory Mac:
 open -a "Intune Onboard.app" --args --demo provisioning
 open -a "Intune Onboard.app" --args --demo onboarding
 ```
+
+## Network use
+
+Intune Onboard contacts only:
+
+- the download hosts of the apps your Installomator labels install (the
+  example's `rosetta2` label uses Apple's software update service);
+- the `logo`, icon and wallpaper URLs in your profile;
+- the hosts in `network.requiredURLs` and `network.warnURLs`;
+- whatever your own script items download.
+
+The `help` URL is only shown as a QR code; the app doesn't open it. It sends
+no analytics and has no server of its own.
 
 ## Building
 
@@ -57,8 +93,7 @@ notarized build. See [`Docs/TestRunbook.md`](Docs/TestRunbook.md).
 
 ## Status
 
-1.2.0 is the current release. It has been tested extensively on hardware in a
-single tenant but has not yet been used in a production rollout; pilot it
+1.2.0 is the current release. It has run in production; pilot it on a few Macs
 before deploying fleet-wide. Changes are listed in
 [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -67,8 +102,8 @@ Known limitations:
 - Not yet verified on hardware: expiry of the ten-minute configuration wait,
   fast user switching while the provisioning window is shown, and
   onboarding-only profiles.
-- `validate-config` reports `OK — 0 items` for a wrapped `.mobileconfig`;
-  validate the bare `.plist` instead.
+- `validate-config` reports `0 provisioning item(s), 0 onboarding item(s)` for a
+  wrapped `.mobileconfig`; validate the bare `.plist` instead.
 
 Profile scripts run as root. Configuration is read only from managed
 preferences, and the app and daemon verify each other's code signature. The
@@ -77,7 +112,7 @@ code has had no external security review.
 Issues and pull requests are welcome. For enrollment problems, attach the
 export from the log panel (⌘L).
 
-## Acknowledgements
+## Credits
 
 Inspired by **Jamf Setup Manager** and **Jamf Setup Checklist**. Intune Onboard
 is an independent implementation and shares no code with either.
@@ -91,10 +126,17 @@ Bundled, unmodified, under the Apache License 2.0:
 | desktoppr | [scriptingosx/desktoppr](https://github.com/scriptingosx/desktoppr) | v0.5 | Wallpaper |
 | utiluti | [scriptingosx/utiluti](https://github.com/scriptingosx/utiluti) | v1.5 | Default apps |
 
+`onboardd` is built with
+[swift-argument-parser](https://github.com/apple/swift-argument-parser)
+(Apache License 2.0 with Runtime Library Exception).
+
+Swedish and `existingMacs` were contributed by
+[@peterwreiber](https://github.com/peterwreiber).
+
 ## Support
 
 If Intune Onboard saves you time, you can [buy me a coffee](https://buymeacoffee.com/jordythery). ☕️
 
-## Licence
+## License
 
-MIT. See [`LICENSE`](LICENSE); bundled tools retain their own licences.
+[MIT](LICENSE). Bundled tools keep their own licenses.

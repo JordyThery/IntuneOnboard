@@ -25,7 +25,7 @@ Third-party components
 ----------------------
 
 The repository vendors, and the package embeds, four tools — each licensed
-under the Apache License 2.0 and used unmodified. Their licences are kept
+under the Apache License 2.0 and used unmodified. Their licenses are kept
 alongside them in `Vendor/`, and travel inside the application bundle:
 
   Installomator   Contents/Resources/Installomator/LICENSE
