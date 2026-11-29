@@ -11,8 +11,13 @@ Technical notes on showing the provisioning window during Setup Assistant.
 - The window appears once enrollment completes and Setup Assistant moves to
   its next pane. Enable **Await Final Configuration** so there is a pane to
   appear over.
+- If the launch command fails (`launchctl asuser` exits non-zero, for
+  example `Failed to get user context: 156: Domain creation with that UID is
+  not allowed anymore` on macOS 26.7), the daemon tries again on the next
+  poll for as long as the run is active. The first failure is logged, then
+  one a minute, in the unified log (category `launch`) and `onboard.log`.
 - If the app exits while provisioning is running, the daemon relaunches it,
-  at most three times per run.
+  at most three times per run. Only a launch that succeeded counts.
 
 ## Window
 

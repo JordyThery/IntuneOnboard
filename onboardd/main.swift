@@ -29,7 +29,8 @@ xpcListener.start()
 
 let monitor = SessionMonitor(
     launcher: SetupAssistantLauncher(),
-    isRunActive: { await coordinator.isRunActive() }
+    isRunActive: { await coordinator.isRunActive() },
+    writeFileLog: { await coordinator.writeLaunchLog($0) }
 )
 monitor.start()
 

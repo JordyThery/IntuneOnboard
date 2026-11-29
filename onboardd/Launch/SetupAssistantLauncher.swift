@@ -5,10 +5,9 @@ import os
 /// Launches the app into a session with `launchctl asuser <uid> open -a …`.
 @MainActor
 struct SetupAssistantLauncher: AppLaunching {
-    @discardableResult
-    func launchApp(uid: uid_t) -> Bool {
+    func launchApp(uid: uid_t) -> LaunchOutcome {
         let appURL = Self.appBundleURL()
-        OnboardLog.launch.notice("""
+        OnboardLog.launch.debug("""
         launching \(appURL.path, privacy: .public) into uid \(uid) \
         via launchctl asuser + open
         """)
@@ -20,13 +19,28 @@ struct SetupAssistantLauncher: AppLaunching {
             "/usr/bin/open", "-a", appURL.path,
             "--args", "--mode", "setup-assistant", "--launched-by", "daemon-asuser-open",
         ]
+        // Captured so the reason reaches the log. `launchctl asuser` reports
+        // a session it cannot use ("Failed to get user context: …") here and
+        // exits non-zero; the app is then not running.
+        let stderr = Pipe()
+        process.standardError = stderr
+        process.standardOutput = FileHandle.nullDevice
         do {
             try process.run()
-            return true
         } catch {
-            OnboardLog.launch.error("failed to launch app: \(error.localizedDescription, privacy: .public)")
-            return false
+            return .failed(reason: error.localizedDescription)
         }
+        // Read before waiting, so a full pipe cannot stall the exit.
+        let output = stderr.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+
+        guard process.terminationStatus == 0 else {
+            let message = String(decoding: output, as: UTF8.self)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let status = "exit status \(process.terminationStatus)"
+            return .failed(reason: message.isEmpty ? status : "\(message) (\(status))")
+        }
+        return .launched
     }
 
     /// The bundle containing this executable (`Contents/MacOS/onboardd`), or

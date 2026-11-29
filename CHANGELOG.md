@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The provisioning window did not appear when the first attempt to open it
+  into Setup Assistant failed, as seen on macOS 26.7. The daemon treated the
+  attempt as successful and used up its relaunches within seconds. It now
+  keeps trying every two seconds for as long as provisioning runs, and
+  records the reason in `onboard.log`. Reported by
+  [@peterwreiber](https://github.com/peterwreiber) (#3).
+
 ## 1.2.0 — 2026-11-18
 
 ### Added

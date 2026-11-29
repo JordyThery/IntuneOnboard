@@ -283,6 +283,12 @@ actor DaemonCoordinator {
         return true
     }
 
+    /// A session-monitor line for `onboard.log`; the monitor writes the
+    /// unified log itself.
+    func writeLaunchLog(_ message: String) {
+        fileLog.write(message)
+    }
+
     /// ⌃⌥⌘Q: stop relaunching the window. Provisioning continues.
     func suppressUIRelaunch() {
         guard !uiSuppressed else { return }
