@@ -31,11 +31,17 @@ every key.
 	<string>Configuration de votre Mac</string>
 	<key>sv</key>
 	<string>Din Mac ställs in</string>
+	<key>de</key>
+	<string>Dein Mac wird eingerichtet</string>
+	<key>es</key>
+	<string>Configurando tu Mac</string>
+	<key>it</key>
+	<string>Configurazione del Mac in corso</string>
 </dict>
 ```
 
-The app's own text is English, Dutch, French or Swedish, following the Mac's
-language. Include an `en` entry in every localized dictionary.
+The app's own text is English, Dutch, French, German, Swedish, Spanish or
+Italian, following the Mac's language. Include an `en` entry in every localized dictionary.
 
 ## Top level
 

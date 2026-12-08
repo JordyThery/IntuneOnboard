@@ -171,6 +171,12 @@
 					<string>Installeren van apps</string>
 					<key>sv</key>
 					<string>Installerar appar</string>
+					<key>de</key>
+					<string>Apps werden installiert</string>
+					<key>es</key>
+					<string>Instalando apps</string>
+					<key>it</key>
+					<string>Installazione delle app</string>
 				</dict>
 			</dict>
 			<key>requireADE</key>

@@ -113,12 +113,18 @@ public enum DemoScenario {
                     "nl": "Je Mac wordt ingesteld",
                     "fr": "Configuration de votre Mac",
                     "sv": "Din Mac ställs in",
+                    "de": "Dein Mac wird eingerichtet",
+                    "es": "Configurando tu Mac",
+                    "it": "Configurazione del Mac in corso",
                 ]),
                 message: LocalizedText(localized: [
                     "en": "This takes a few minutes. Leave the Mac plugged in and connected to the network.",
                     "nl": "Dit duurt enkele minuten. Laat de Mac aangesloten op stroom en netwerk.",
                     "fr": "Cela prend quelques minutes. Laissez le Mac branché et connecté au réseau.",
                     "sv": "Det här tar några minuter. Låt datorn vara ansluten till ström och nätverk.",
+                    "de": "Das dauert ein paar Minuten. Lass den Mac am Strom und mit dem Netzwerk verbunden.",
+                    "es": "Esto tarda unos minutos. Mantén el Mac enchufado y conectado a la red.",
+                    "it": "Richiede qualche minuto. Lascia il Mac collegato alla corrente e alla rete.",
                 ]),
                 showDeviceInfo: true,
                 items: [

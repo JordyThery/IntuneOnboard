@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.3.0 — 2026-12-08
+
+### Added
+
+- German (`de`), Spanish (`es`) and Italian (`it`) for the app's own text,
+  the demo scenarios and the example profiles. Intune Onboard now follows the
+  Mac's language in English, Dutch, French, German, Swedish, Spanish and
+  Italian.
+
+### Fixed
+
+- The Dock step's result now uses the singular form for one app in French and
+  Swedish ("1 ignoré" instead of "1 ignorés").
+
 ## 1.2.1 — 2026-12-01
 
 ### Fixed

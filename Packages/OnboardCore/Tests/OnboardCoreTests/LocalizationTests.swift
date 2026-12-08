@@ -3,8 +3,8 @@ import Testing
 @testable import OnboardCore
 @testable import OnboardUI
 
-/// Resolves strings in Dutch, French and Swedish: a failed package lookup returns the
-/// English key, which would pass unnoticed in English.
+/// Resolves strings in Dutch, French, German, Swedish, Spanish and Italian: a failed
+/// package lookup returns the English key, which would pass unnoticed in English.
 @Suite struct LocalizationTests {
     private var catalogURL: URL {
         // The package root, relative to this file.
@@ -26,6 +26,9 @@ import Testing
         #expect(resolved(ProvisioningStrings.completed, in: "nl") == "Je Mac is klaar")
         #expect(resolved(ProvisioningStrings.completed, in: "fr") == "Votre Mac est prêt")
         #expect(resolved(ProvisioningStrings.completed, in: "sv") == "Din Mac är klar")
+        #expect(resolved(ProvisioningStrings.completed, in: "de") == "Dein Mac ist bereit")
+        #expect(resolved(ProvisioningStrings.completed, in: "es") == "Tu Mac está listo")
+        #expect(resolved(ProvisioningStrings.completed, in: "it") == "Il tuo Mac è pronto")
     }
 
     /// The failure message is translated and keeps the organization's text.
@@ -41,6 +44,10 @@ import Testing
         let sv = resolved(ProvisioningStrings.contactSupport(details: details), in: "sv")
         #expect(sv.contains(details))
         #expect(sv.contains("Kontakta IT"))
+
+        let de = resolved(ProvisioningStrings.contactSupport(details: details), in: "de")
+        #expect(de.contains(details))
+        #expect(de.contains("Wende dich an die IT"))
     }
 
     @Test func onboardingStringsResolveFromTheModuleCatalog() {
@@ -49,6 +56,9 @@ import Testing
         #expect(resolved(OnboardingStrings.keepCurrent, in: "nl") == "Huidige behouden")
         #expect(resolved(OnboardingStrings.continueButton, in: "sv") == "Fortsätt")
         #expect(resolved(OnboardingStrings.keepCurrent, in: "sv") == "Behåll nuvarande")
+        #expect(resolved(OnboardingStrings.continueButton, in: "de") == "Weiter")
+        #expect(resolved(OnboardingStrings.continueButton, in: "es") == "Continuar")
+        #expect(resolved(OnboardingStrings.continueButton, in: "it") == "Continua")
     }
 
     /// Status texts are translated.
@@ -85,7 +95,7 @@ import Testing
         )
         #expect(
             resolved(OnboardingStrings.dockOutcome(added: 5, skipped: 1), in: "fr")
-                == "Terminé (5 ajoutés, 1 ignorés)"
+                == "Terminé (5 ajoutés, 1 ignoré)"
         )
     }
 
@@ -99,6 +109,12 @@ import Testing
         #expect(resolved(ProvisioningStrings.failureCaption(count: 3), in: "fr") == "3 éléments ont échoué")
         #expect(resolved(ProvisioningStrings.failureCaption(count: 1), in: "sv") == "1 objekt misslyckades")
         #expect(resolved(ProvisioningStrings.failureCaption(count: 3), in: "sv") == "3 objekt misslyckades")
+        #expect(resolved(ProvisioningStrings.failureCaption(count: 1), in: "de") == "1 Objekt fehlgeschlagen")
+        #expect(resolved(ProvisioningStrings.failureCaption(count: 3), in: "de") == "3 Objekte fehlgeschlagen")
+        #expect(resolved(ProvisioningStrings.failureCaption(count: 1), in: "es") == "1 elemento ha fallado")
+        #expect(resolved(ProvisioningStrings.failureCaption(count: 3), in: "es") == "3 elementos han fallado")
+        #expect(resolved(ProvisioningStrings.failureCaption(count: 1), in: "it") == "1 elemento non riuscito")
+        #expect(resolved(ProvisioningStrings.failureCaption(count: 3), in: "it") == "3 elementi non riusciti")
 
         // Provisioning failure count.
         #expect(resolved(ProvisioningStrings.needsAttention(count: 1), in: "en") == "1 needs attention")
@@ -120,7 +136,7 @@ import Testing
         #expect(sentence == "Deze stap is niet voltooid: desktoppr exited 1")
     }
 
-    /// Every string has English, Dutch, French and Swedish translations and a comment.
+    /// Every string has a translation in every supported language and a comment.
     @Test func everyStringIsTranslatedIntoEveryLanguage() throws {
         let data = try Data(contentsOf: catalogURL)
         let catalog = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
@@ -131,7 +147,7 @@ import Testing
 
         for (key, entry) in strings {
             let localizations = try #require(entry["localizations"] as? [String: Any], "`\(key)` has no localizations")
-            for language in ["en", "nl", "fr", "sv"] {
+            for language in ["en", "nl", "fr", "de", "sv", "es", "it"] {
                 #expect(localizations[language] != nil, "`\(key)` is missing \(language)")
             }
             #expect(entry["comment"] is String, "`\(key)` has no comment for whoever translates it next")
