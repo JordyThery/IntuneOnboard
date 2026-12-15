@@ -18,6 +18,9 @@ Technical notes on showing the provisioning window during Setup Assistant.
   one a minute, in the unified log (category `launch`) and `onboard.log`.
 - If the app exits while provisioning is running, the daemon relaunches it,
   at most three times per run. Only a launch that succeeded counts.
+- Outside Setup Assistant the daemon launches nothing: a re-run on a Mac that
+  is already set up has no window. See "Running again" in
+  [Operations.md](Operations.md#running-again).
 
 ## Window
 

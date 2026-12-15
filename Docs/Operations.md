@@ -86,6 +86,24 @@ sudo "$ONBOARDD" reset --user <name>     # onboarding, that user
 
 Steps already in their desired state complete without being repeated.
 
+On a Mac that is already set up, a provisioning re-run (`reset --device`, then
+`sudo launchctl kickstart -k system/be.jordythery.intuneonboard.daemon`) runs
+in the background without a window. The provisioning window opens by itself
+only during Setup Assistant, and the agent decides whether to show anything
+only at login.
+
+To follow the run:
+
+- Open Intune Onboard from `/Applications/Utilities` while it runs. It shows
+  the provisioning progress if the signed-in user has no onboarding steps
+  left. If onboarding steps remain, it shows onboarding instead.
+- `sudo "$ONBOARDD" status --json`
+- The log panel (**⌘L**) in the app.
+- `/var/log/IntuneOnboard/onboard-installomator.log`
+
+After the run, a failure is shown at the next login, with **Retry failed
+items**. A successful run shows nothing.
+
 ## Upgrading
 
 Deploy the new package. The installer restarts the daemon and agent without a
