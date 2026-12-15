@@ -1,5 +1,12 @@
 # Roadmap
 
+## To fix
+
+- `reset --device` doesn't re-run provisioning on a Mac older than
+  `existingMacs.setupOlderThanHours` when `existingMacs.skip` is on: it deletes
+  the device state, so `ExistingMac.applies` marks the Mac complete instead. An
+  explicit reset must always re-run.
+
 Planned for the next release:
 
 - **Enrollment timing:** how long each item took, kept in state and shown by
