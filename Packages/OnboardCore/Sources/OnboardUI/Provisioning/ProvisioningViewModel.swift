@@ -27,13 +27,14 @@ public final class ProvisioningViewModel {
         self.display = ProvisioningDisplay(phase: .connecting)
     }
 
-    /// Consecutive finished readings before polling stops. The first
+    /// Consecutive settled readings before polling stops. The first
     /// reading can come from `progress.json` before a newly started daemon
     /// has published, so one is not enough.
     private static let finishedReadingsBeforeStopping = 5
 
     /// Polls until the run has settled, then stops. Each poll can start the
-    /// daemon, so polling is not continued indefinitely. Retry restarts it.
+    /// daemon, which is how a failed run is retried automatically, so a
+    /// failure with attempts left keeps polling. Retry restarts it.
     public func start(pollInterval: Duration = .seconds(1)) {
         guard pollTask == nil else { return }
         self.pollInterval = pollInterval
@@ -42,7 +43,7 @@ public final class ProvisioningViewModel {
             while !Task.isCancelled {
                 await self?.refresh()
                 guard let self else { break }
-                finishedReadings = self.display.phase.isFinished ? finishedReadings + 1 : 0
+                finishedReadings = self.display.isSettled ? finishedReadings + 1 : 0
                 if finishedReadings >= Self.finishedReadingsBeforeStopping { break }
                 try? await Task.sleep(for: pollInterval)
             }
@@ -63,6 +64,14 @@ public final class ProvisioningViewModel {
     /// Called before ⌃⌥⌘Q quits, so the daemon stops relaunching the window.
     public func prepareForForcedExit() async {
         await source.requestUISuppression()
+    }
+
+    /// Continue anyway over Setup Assistant: reports the failed items to
+    /// the daemon, which logs them and stops relaunching the window.
+    public func recordContinueAnyway() async {
+        let failed = display.failedItemIDs
+        OnboardLog.app.notice("Continue anyway over Setup Assistant — failed items: \(failed.isEmpty ? "none (preflight)" : failed.joined(separator: ", "), privacy: .public)")
+        await source.recordContinueAnyway(failedItemIDs: failed)
     }
 
     public func retry() async {

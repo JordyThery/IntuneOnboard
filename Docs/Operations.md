@@ -86,10 +86,11 @@ sudo "$ONBOARDD" reset --user <name>     # onboarding, that user
 
 Steps already in their desired state complete without being repeated.
 
-Until a fix ships, `reset --device` skips provisioning instead of running it
-again when `existingMacs.skip` is on and Setup Assistant finished more than
-`existingMacs.setupOlderThanHours` ago. The Mac is marked complete, and
-`status` reports `provisioning: skipped (existing Mac)`.
+`reset --device` always makes provisioning run again, also on a Mac that
+`existingMacs` skipped or would skip. It leaves a `device.json` that records
+the reset (`resetAt`) and has no completion marker. Until the next run starts,
+`status` reports `provisioning: not started`, and `status --json` shows
+`deviceResetAt`.
 
 On a Mac that is already set up, a provisioning re-run (`reset --device`, then
 `sudo launchctl kickstart -k system/be.jordythery.intuneonboard.daemon`) runs

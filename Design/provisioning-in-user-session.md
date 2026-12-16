@@ -36,7 +36,7 @@ currently have to follow the run with `status --json` and the logs.
 - **The daemon exits** once the run settles. An XPC connection starts it again
   (MachServices), and it then runs again unless the device marker is present.
 
-Both options below reuse the user-mode window. Neither adds kiosk behaviour:
+Options A and B below reuse the user-mode window. Neither adds kiosk behaviour:
 no blocking windows, no window level, and Quit stays as it is today (removed
 only under `onboarding.allowQuit: false`).
 
@@ -74,6 +74,29 @@ launches the user-mode window for a signed-in user while a run is active.
 | Fast user switching | Each user who becomes the console user while the run is `.running` gets the window once. A session that's switched away keeps its window. Users who log in during the run are covered by the agent, and the `AppPresence` check prevents a second copy. |
 | End of a successful run | Same as Option A: "Your Mac is ready" with **Done**, no auto-close. An alternative is to close after 5 s, as kiosk mode does, because the user didn't ask for this window. Recommended: keep **Done**, which matches user mode everywhere else. |
 | Validation | `validate-config` accepts the key under `provisioning`, as a bool. Document it in `Docs/Configuration.md` and add it to the example profile. |
+
+## Option C: `provisioning.runAt` (Setup Assistant or after first login)
+
+Suggested by the same tester: a setting that chooses when provisioning runs.
+Design only; nothing is built.
+
+| Topic | Behaviour |
+|---|---|
+| The key | `provisioning.runAt`, a string: `setupAssistant` (default, today's behaviour) or `afterLogin`. `validate-config` rejects other values. |
+| `setupAssistant` | Unchanged: the run starts as soon as the profile arrives, and the window is shown over Setup Assistant. |
+| `afterLogin` | The daemon waits until the console user is a real user (not `_mbsetupuser` or `loginwindow`), then starts preflight and the items. Setup Assistant shows nothing and is never held. The agent's user-mode window shows the progress, as it already does for a run in progress when no onboarding steps remain. |
+| Onboarding | Under `afterLogin`, provisioning would normally run while onboarding is on screen. Decision needed: hold onboarding until provisioning finishes (the `showsProvisioningFirst` path, showing provisioning first), or run both side by side. Recommended: provisioning first, so installed apps exist before the Dock and default-app steps run. |
+| `existingMacs` | Unchanged: decided before the run. `afterLogin` only moves when a new Mac's run starts. |
+| `requireADE` | Unchanged: preflight still decides, and nothing is shown on an ineligible Mac. |
+| Logging out mid-run | The run continues in the background, as any run does. The next user to log in gets the window through the agent. |
+| Interaction with A and B | `afterLogin` needs the user-session window to appear reliably at first login, which the agent already does. Option B would only matter for a run that starts while a user is already signed in. |
+| Why it might be wanted | Setup Assistant finishes quickly and the user lands on the desktop at once; a failure never touches Setup Assistant. The cost: the user may start working before required apps are installed. |
+
+Tests, if built: `runAt` decodes and defaults to `setupAssistant`; an unknown
+value is a validation error; the daemon's start decision (a pure type, inputs:
+the setting and the console user) waits under `_mbsetupuser` and
+`loginwindow` and starts for a real user; the Setup Assistant launch never
+happens under `afterLogin`.
 
 ## Tests
 

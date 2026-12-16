@@ -26,6 +26,15 @@ nonisolated final class OnboardService: NSObject, OnboardServiceProtocol, @unche
         }
     }
 
+    func recordContinueAnyway(failedItemIDs: [String], reply: @escaping @Sendable (Bool) -> Void) {
+        // Only logged; bounded so a peer cannot flood the log.
+        let ids = Array(failedItemIDs.prefix(100)).map { String($0.prefix(200)) }
+        Task {
+            await coordinator.recordContinueAnyway(failedItemIDs: ids)
+            reply(true)
+        }
+    }
+
     func suppressUIRelaunch(reply: @escaping @Sendable (Bool) -> Void) {
         Task {
             await coordinator.suppressUIRelaunch()

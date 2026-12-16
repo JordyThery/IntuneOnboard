@@ -284,8 +284,8 @@ public struct ProvisioningView: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
 
-            // Over Setup Assistant there are no buttons, so tell the user
-            // whom to contact.
+            // Over Setup Assistant the window may close on its own, so tell
+            // the user whom to contact.
             if display.failedCount > 0, display.phase.isFinished {
                 Text(display.header.supportText.map { ProvisioningStrings.contactSupport(details: $0) }
                     ?? ProvisioningStrings.contactSupportGeneric)
@@ -377,7 +377,7 @@ public struct ProvisioningView: View {
 
             // Omitted, not disabled, when a failed run cannot be dismissed.
             if let onDismiss, canDismiss {
-                Button(display.failedCount > 0 ? ProvisioningStrings.continueAnyway : ProvisioningStrings.done) {
+                Button(continuesPastFailure ? ProvisioningStrings.continueAnyway : ProvisioningStrings.done) {
                     onDismiss()
                 }
                 .keyboardShortcut(.defaultAction)
@@ -386,14 +386,24 @@ public struct ProvisioningView: View {
         .controlSize(.large)
     }
 
+    /// Over Setup Assistant only once automatic retries are used up, so
+    /// Setup Assistant can always go on.
     private var canDismiss: Bool {
-        display.failedCount == 0 || display.allowContinueOnError || alwaysAllowsDismiss
+        if presentation == .kiosk {
+            return display.setupAssistantOutcome == .offersContinueAnyway
+        }
+        return display.failedCount == 0 || display.allowContinueOnError || alwaysAllowsDismiss
     }
 
-    /// Not in kiosk mode, where no one is at the keyboard; the failure is
-    /// reported in the log and the custom attribute.
+    private var continuesPastFailure: Bool {
+        display.failedCount > 0 || (presentation == .kiosk && display.phase != .completed)
+    }
+
+    /// Over Setup Assistant, only next to Continue anyway: before that the
+    /// daemon is still retrying by itself.
     private var offersRetry: Bool {
-        presentation != .kiosk && display.canRetry
+        guard display.canRetry else { return false }
+        return presentation != .kiosk || display.setupAssistantOutcome == .offersContinueAnyway
     }
 }
 
@@ -413,7 +423,8 @@ private func previewModel(elapsed: Double, retried: Bool = false) -> Provisionin
         source: FixedProgressSource(snapshot: ProgressSnapshot(
             engineState: base.engineState,
             items: base.items,
-            startedAt: Date.now.addingTimeInterval(-elapsed)
+            startedAt: Date.now.addingTimeInterval(-elapsed),
+            retriesExhausted: base.retriesExhausted
         )),
         loadConfiguration: { DemoScenario.configuration() },
         deviceInfo: DeviceInfo(

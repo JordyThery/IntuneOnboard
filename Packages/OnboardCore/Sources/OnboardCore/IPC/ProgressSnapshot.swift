@@ -41,22 +41,28 @@ public struct ProgressSnapshot: Codable, Equatable, Sendable {
     /// from `engineState`: unlike other preflight failures, it also rules out
     /// onboarding.
     public let ineligible: Bool
+    /// A failed run with no automatic attempt left: only Retry failed items
+    /// changes the result. Over Setup Assistant this is when the window
+    /// offers Continue anyway.
+    public let retriesExhausted: Bool
 
     public init(
         engineState: EngineState,
         items: [Item],
         updatedAt: Date = .now,
         startedAt: Date? = nil,
-        ineligible: Bool = false
+        ineligible: Bool = false,
+        retriesExhausted: Bool = false
     ) {
         self.engineState = engineState
         self.items = items
         self.updatedAt = updatedAt
         self.startedAt = startedAt
         self.ineligible = ineligible
+        self.retriesExhausted = retriesExhausted
     }
 
-    /// Tolerates a missing `ineligible` key.
+    /// Tolerates missing `ineligible` and `retriesExhausted` keys.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         engineState = try container.decode(EngineState.self, forKey: .engineState)
@@ -64,6 +70,7 @@ public struct ProgressSnapshot: Codable, Equatable, Sendable {
         updatedAt = try container.decode(Date.self, forKey: .updatedAt)
         startedAt = try container.decodeIfPresent(Date.self, forKey: .startedAt)
         ineligible = try container.decodeIfPresent(Bool.self, forKey: .ineligible) ?? false
+        retriesExhausted = try container.decodeIfPresent(Bool.self, forKey: .retriesExhausted) ?? false
     }
 
     /// A snapshot for `itemIDs`, in order, with the existing records.
@@ -74,7 +81,8 @@ public struct ProgressSnapshot: Codable, Equatable, Sendable {
         statusTexts: [String: String] = [:],
         updatedAt: Date = .now,
         startedAt: Date? = nil,
-        ineligible: Bool = false
+        ineligible: Bool = false,
+        retriesExhausted: Bool = false
     ) -> ProgressSnapshot {
         ProgressSnapshot(
             engineState: engineState,
@@ -90,7 +98,8 @@ public struct ProgressSnapshot: Codable, Equatable, Sendable {
             },
             updatedAt: updatedAt,
             startedAt: startedAt,
-            ineligible: ineligible
+            ineligible: ineligible,
+            retriesExhausted: retriesExhausted
         )
     }
 

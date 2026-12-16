@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Setup Assistant is no longer held by a failed provisioning run. Without
+  `allowContinueOnError`, once a failed required item has used its automatic
+  retries, the window over Setup Assistant shows **Retry failed items** and
+  **Continue anyway**. **Continue anyway** closes the window so Setup
+  Assistant can create the user account; the Mac stays marked as not
+  provisioned, `onboard.log` records the failed items, and the failure is
+  shown again at the next login. `allowContinueOnError` works as before.
+- A dry run no longer holds Setup Assistant: the window shows the result and
+  closes, whatever the outcome.
+- `reset --device` now always runs provisioning again, also when
+  `existingMacs.skip` is on and the Mac was set up more than
+  `setupOlderThanHours` ago. Until the run starts, `status` reports
+  `provisioning: not started`.
+
 ## 1.3.0 — 2026-12-08
 
 ### Added

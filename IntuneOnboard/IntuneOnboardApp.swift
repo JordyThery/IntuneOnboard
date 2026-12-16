@@ -61,7 +61,7 @@ struct RootView: View {
     /// Set in user mode when the profile configures onboarding.
     @State private var onboardingModel: OnboardingViewModel?
     /// Shows a failed or running provisioning run before onboarding; the
-    /// provisioning view is where Try again lives.
+    /// provisioning view is where Retry failed items lives.
     @State private var showsProvisioningFirst = false
     /// `requireADE` excludes this Mac: no onboarding, and no way to dismiss.
     private var isIneligible = false
@@ -137,8 +137,8 @@ struct RootView: View {
                 setCardClosable(true)
                 engageOnboardingWindowPolicy()
             }
-            .onChange(of: model.display.phase) { _, phase in
-                exitIfFinished(phase: phase)
+            .onChange(of: model.display.setupAssistantOutcome) { _, _ in
+                exitIfFinished(phase: model.display.phase)
             }
             .onChange(of: onboardingModel?.allDone ?? false) { _, _ in
                 applyWindowPolicy()
@@ -256,9 +256,19 @@ struct RootView: View {
         }
     }
 
-    /// No dismiss action in kiosk mode.
+    /// In kiosk mode, Continue anyway: offered by the view only once a
+    /// failed run has used its automatic retries.
     private var dismissAction: (() -> Void)? {
-        guard !arguments.mode.isKiosk else { return nil }
+        guard !arguments.mode.isKiosk else {
+            return { [model] in
+                Task { @MainActor in
+                    // No marker is written: the failure is shown again at
+                    // the next login.
+                    await model.recordContinueAnyway()
+                    AppTermination.requestExit(reason: "Continue anyway over Setup Assistant")
+                }
+            }
+        }
         return {
             // Before onboarding, dismissing continues to onboarding instead of
             // quitting — except on an ineligible Mac.
@@ -299,14 +309,14 @@ struct RootView: View {
 
     private func exitIfFinished(phase: ProvisioningDisplay.Phase) {
         guard arguments.mode.isKiosk else { return }
-        // A failed run stays visible unless `allowContinueOnError` is set.
-        let shouldExit = phase == .completed
-            || (phase == .completedWithErrors && model.display.allowContinueOnError)
-        guard shouldExit else { return }
+        // Success, a dry run, or a failure under `allowContinueOnError`.
+        // Other failures offer Continue anyway once retries are used up.
+        guard model.display.setupAssistantOutcome == .closesAutomatically else { return }
 
         Task {
             try? await Task.sleep(for: .seconds(5))
-            AppTermination.requestExit(reason: "provisioning \(phase.rawValue)")
+            let dryRun = model.display.dryRun ? " (dry run)" : ""
+            AppTermination.requestExit(reason: "provisioning \(phase.rawValue)\(dryRun)")
         }
     }
 

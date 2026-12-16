@@ -95,19 +95,19 @@ actor DaemonCoordinator {
         if configuration == nil { configuration = try? ConfigLoader.load() }
         if let configuration, configuration.dryRun != true {
             if let settled = settledResult(configuration) {
-                log("nothing left to attempt automatically — last result stands; Try again to start over")
+                log("nothing left to attempt automatically — last result stands; Retry failed items to start over")
                 phase = .finished(settled)
-                publish(state: .completedWithErrors)
+                publish(state: .completedWithErrors, retriesExhausted: true)
                 return settled.exitCode.rawValue
             }
             let failures = (try? store.loadDeviceState())?.preflightFailures ?? 0
             if failures >= ProvisioningEngine.maxAutomaticAttempts {
-                log("preflight has failed \(failures) times; not retrying automatically — Try again to start over")
+                log("preflight has failed \(failures) times; not retrying automatically — Retry failed items to start over")
                 phase = .finished(ProvisioningEngine.Result(markerWritten: false, failedRequiredIDs: []))
                 let ineligible = configuration.requireADE
                     ? !(await Preflight().isADEEnrolled())
                     : false
-                publish(state: .preflightFailed, ineligible: ineligible)
+                publish(state: .preflightFailed, ineligible: ineligible, retriesExhausted: true)
                 return (ineligible ? ExitCode.notADE : .networkPreflightFailed).rawValue
             }
         }
@@ -118,8 +118,9 @@ actor DaemonCoordinator {
         publish(state: .waitingForConfig)
         guard let configuration = await waitForConfiguration() else {
             log("no configuration after wait timeout; giving up")
-            // Terminal state, so the UI stops showing "waiting".
-            publish(state: .preflightFailed)
+            // Terminal state, so the UI stops showing "waiting". Nothing is
+            // retried automatically, so the window can be dismissed.
+            publish(state: .preflightFailed, retriesExhausted: true)
             return ExitCode.completedWithErrors.rawValue
         }
         self.configuration = configuration
@@ -154,12 +155,16 @@ actor DaemonCoordinator {
             log("preflight failed: \(error.description)")
             recordPreflightOutcome(failed: true)
             // An ineligible Mac must also skip onboarding.
-            publish(state: .preflightFailed, ineligible: error == .notADE)
+            publish(
+                state: .preflightFailed,
+                ineligible: error == .notADE,
+                retriesExhausted: preflightRetriesExhausted(configuration)
+            )
             return error.exitCode.rawValue
         } catch {
             log("preflight failed: \(error.localizedDescription)")
             recordPreflightOutcome(failed: true)
-            publish(state: .preflightFailed)
+            publish(state: .preflightFailed, retriesExhausted: preflightRetriesExhausted(configuration))
             return ExitCode.completedWithErrors.rawValue
         }
 
@@ -263,6 +268,14 @@ actor DaemonCoordinator {
         try? store.saveDeviceState(state)
     }
 
+    /// Whether the next daemon start would skip preflight. Never in a dry
+    /// run, which ignores the limit.
+    private func preflightRetriesExhausted(_ configuration: Configuration) -> Bool {
+        guard !configuration.dryRun else { return false }
+        let failures = (try? store.loadDeviceState())?.preflightFailures ?? 0
+        return failures >= ProvisioningEngine.maxAutomaticAttempts
+    }
+
     /// The previous result, when no automatic attempt remains; nil otherwise.
     private func settledResult(_ configuration: Configuration) -> ProvisioningEngine.Result? {
         let items = configuration.provisioning?.items ?? []
@@ -277,6 +290,10 @@ actor DaemonCoordinator {
     /// Whether the session monitor should keep the window up.
     func isRunActive() -> Bool {
         guard !uiSuppressed else { return false }
+        // Not decided yet. A daemon started only to answer the app (for
+        // example Continue anyway) must not relaunch the window before it
+        // has read the settled result.
+        if case .idle = phase { return false }
         // Checked separately: a completed Mac returns before `phase` changes.
         guard !isDeviceComplete() else { return false }
         if case .finished = phase { return false }
@@ -294,6 +311,15 @@ actor DaemonCoordinator {
         guard !uiSuppressed else { return }
         uiSuppressed = true
         log("UI relaunch suppressed by the administrator escape hatch; provisioning continues")
+    }
+
+    /// Continue anyway over Setup Assistant: the user closed the window on
+    /// a failed run. The completion marker stays withheld; the failure is
+    /// shown again at the next login.
+    func recordContinueAnyway(failedItemIDs: [String]) {
+        uiSuppressed = true
+        let items = failedItemIDs.isEmpty ? "none (preflight)" : failedItemIDs.joined(separator: ", ")
+        log("Continue anyway pressed over Setup Assistant — failed items: \(items); device marker withheld, the failure is shown again at the next login")
     }
 
     func latestSnapshot() -> ProgressSnapshot? {
@@ -321,14 +347,19 @@ actor DaemonCoordinator {
     }
 
     /// Publishes a state change with the item records already on disk.
-    private func publish(state: ProgressSnapshot.EngineState, ineligible: Bool = false) {
+    private func publish(
+        state: ProgressSnapshot.EngineState,
+        ineligible: Bool = false,
+        retriesExhausted: Bool = false
+    ) {
         let deviceState = try? store.loadDeviceState()
         let snapshot = ProgressSnapshot.make(
             engineState: state,
             itemIDs: (configuration?.provisioning?.items ?? []).map(\.id),
             records: deviceState?.items ?? [:],
             startedAt: deviceState?.lastRunAt,
-            ineligible: ineligible
+            ineligible: ineligible,
+            retriesExhausted: retriesExhausted
         )
         self.snapshot = snapshot
         snapshot.write(to: store.progressFileURL)

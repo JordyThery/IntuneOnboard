@@ -78,9 +78,12 @@ public enum DemoScenario {
 
         let finished = seconds >= totalSeconds
         let anyFailed = items.contains { $0.outcome == .failed }
+        // The demo's failure stands for one that has used its automatic
+        // retries, so it ends with Retry failed items and Continue anyway.
         return ProgressSnapshot(
             engineState: finished ? (anyFailed ? .completedWithErrors : .completed) : .running,
-            items: items
+            items: items,
+            retriesExhausted: finished && anyFailed
         )
     }
 
@@ -190,7 +193,8 @@ public actor DemoProgressSource: ProgressProviding {
         return ProgressSnapshot(
             engineState: base.engineState,
             items: base.items,
-            startedAt: Date.now.addingTimeInterval(-seconds)
+            startedAt: Date.now.addingTimeInterval(-seconds),
+            retriesExhausted: base.retriesExhausted
         )
     }
 

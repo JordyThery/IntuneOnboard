@@ -46,6 +46,26 @@ public actor OnboardServiceClient: ProgressProviding {
         """)
     }
 
+    /// Waits at most two seconds, so the window closes even if the daemon
+    /// does not answer.
+    public func recordContinueAnyway(failedItemIDs: [String]) async {
+        let acknowledged = await withTaskGroup(of: Bool?.self) { group in
+            group.addTask {
+                await self.withProxy { service, reply in
+                    service.recordContinueAnyway(failedItemIDs: failedItemIDs, reply: reply)
+                }
+            }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(2))
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+        OnboardLog.app.notice("Continue anyway reported to the daemon: \(acknowledged == true ? "acknowledged" : "no answer", privacy: .public)")
+    }
+
     public func invalidate() {
         connection?.invalidate()
         connection = nil

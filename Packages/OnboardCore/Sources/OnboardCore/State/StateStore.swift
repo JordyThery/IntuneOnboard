@@ -12,6 +12,9 @@ public struct DeviceState: Codable, Equatable, Sendable {
     public var preflightFailures: Int
     /// Marked finished by `existingMacs` without running provisioning.
     public var skippedAsExisting: Bool
+    /// When `reset --device` cleared this state. Its presence keeps
+    /// `existingMacs` from classifying the Mac, so the next run provisions.
+    public var resetAt: Date?
 
     public init(
         schemaVersion: Int = 1,
@@ -19,7 +22,8 @@ public struct DeviceState: Codable, Equatable, Sendable {
         completedAt: Date? = nil,
         lastRunAt: Date? = nil,
         preflightFailures: Int = 0,
-        skippedAsExisting: Bool = false
+        skippedAsExisting: Bool = false,
+        resetAt: Date? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.items = items
@@ -27,6 +31,7 @@ public struct DeviceState: Codable, Equatable, Sendable {
         self.lastRunAt = lastRunAt
         self.preflightFailures = preflightFailures
         self.skippedAsExisting = skippedAsExisting
+        self.resetAt = resetAt
     }
 
     /// Tolerates keys missing from older files, so the completion marker
@@ -39,6 +44,7 @@ public struct DeviceState: Codable, Equatable, Sendable {
         lastRunAt = try container.decodeIfPresent(Date.self, forKey: .lastRunAt)
         preflightFailures = try container.decodeIfPresent(Int.self, forKey: .preflightFailures) ?? 0
         skippedAsExisting = try container.decodeIfPresent(Bool.self, forKey: .skippedAsExisting) ?? false
+        resetAt = try container.decodeIfPresent(Date.self, forKey: .resetAt)
     }
 }
 
@@ -139,6 +145,15 @@ public struct StateStore: Sendable {
         if FileManager.default.fileExists(atPath: rootDirectory.path) {
             try FileManager.default.removeItem(at: rootDirectory)
         }
+    }
+
+    /// `reset --device`: removes the device state and progress, then leaves
+    /// a state that records the reset and has no completion marker. A Mac
+    /// with any device state is never classified by `existingMacs`, so the
+    /// next run provisions again.
+    public func resetDevice(at date: Date = .now) throws {
+        try reset()
+        try saveDeviceState(DeviceState(resetAt: date))
     }
 
     // MARK: - Implementation

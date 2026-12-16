@@ -8,6 +8,10 @@ import Foundation
     /// Runs failed provisioning items again. Replies true if a run started.
     func retryFailedItems(reply: @escaping @Sendable (Bool) -> Void)
 
+    /// Continue anyway over Setup Assistant: logs the failed item ids and
+    /// stops relaunching the UI. Writes no marker.
+    func recordContinueAnyway(failedItemIDs: [String], reply: @escaping @Sendable (Bool) -> Void)
+
     /// Stops relaunching the UI for this run (⌃⌥⌘Q). Provisioning continues.
     func suppressUIRelaunch(reply: @escaping @Sendable (Bool) -> Void)
 

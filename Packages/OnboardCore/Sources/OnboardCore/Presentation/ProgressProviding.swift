@@ -10,9 +10,15 @@ public protocol ProgressProviding: Sendable {
 
     /// Stops the daemon relaunching the window (⌃⌥⌘Q).
     func requestUISuppression() async
+
+    /// Continue anyway over Setup Assistant; the daemon logs the failed items.
+    func recordContinueAnyway(failedItemIDs: [String]) async
 }
 
 public extension ProgressProviding {
     /// No-op for sources without a daemon.
     func requestUISuppression() async {}
+
+    /// No-op for sources without a daemon.
+    func recordContinueAnyway(failedItemIDs: [String]) async {}
 }

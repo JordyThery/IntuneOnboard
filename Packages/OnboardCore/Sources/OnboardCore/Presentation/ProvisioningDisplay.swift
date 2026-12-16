@@ -111,6 +111,8 @@ public struct ProvisioningDisplay: Equatable, Sendable {
     public let updatedAt: Date?
     /// Run start, for the elapsed time in "About this Mac".
     public let startedAt: Date?
+    /// A failed run that the daemon will not retry automatically.
+    public let retriesExhausted: Bool
 
     public init(
         phase: Phase,
@@ -120,7 +122,8 @@ public struct ProvisioningDisplay: Equatable, Sendable {
         allowContinueOnError: Bool = false,
         dryRun: Bool = false,
         updatedAt: Date? = nil,
-        startedAt: Date? = nil
+        startedAt: Date? = nil,
+        retriesExhausted: Bool = false
     ) {
         self.phase = phase
         self.header = header
@@ -130,6 +133,7 @@ public struct ProvisioningDisplay: Equatable, Sendable {
         self.dryRun = dryRun
         self.updatedAt = updatedAt
         self.startedAt = startedAt
+        self.retriesExhausted = retriesExhausted
     }
 
     // MARK: - Derived
@@ -158,6 +162,40 @@ public struct ProvisioningDisplay: Equatable, Sendable {
     /// Offered when a finished run has failed items.
     public var canRetry: Bool {
         phase == .completedWithErrors && failedCount > 0
+    }
+
+    /// Whether the result is final: a new daemon start would not change it
+    /// without Retry failed items. The window stops polling once it is.
+    public var isSettled: Bool {
+        guard phase.isFinished else { return false }
+        return phase == .completed || dryRun || retriesExhausted
+    }
+
+    /// What the window over Setup Assistant does with the result. Setup
+    /// Assistant is never held for good: every finished run either closes
+    /// the window or, once automatic retries are used up, offers Continue
+    /// anyway.
+    public enum SetupAssistantOutcome: Equatable, Sendable {
+        /// Running, or retrying automatically: keep showing progress.
+        case inProgress
+        /// Show the result, then close.
+        case closesAutomatically
+        /// Show the result with Retry failed items and Continue anyway.
+        case offersContinueAnyway
+    }
+
+    public var setupAssistantOutcome: SetupAssistantOutcome {
+        guard phase.isFinished else { return .inProgress }
+        if phase == .completed { return .closesAutomatically }
+        // A dry run never holds Setup Assistant.
+        if dryRun { return .closesAutomatically }
+        if phase == .completedWithErrors, allowContinueOnError { return .closesAutomatically }
+        return retriesExhausted ? .offersContinueAnyway : .inProgress
+    }
+
+    /// Ids of the failed items, for the log.
+    public var failedItemIDs: [String] {
+        rows.filter { $0.outcome == .failed }.map(\.id)
     }
 
     // MARK: - Merge
@@ -225,7 +263,8 @@ public struct ProvisioningDisplay: Equatable, Sendable {
             allowContinueOnError: provisioning?.allowContinueOnError ?? false,
             dryRun: configuration?.dryRun ?? false,
             updatedAt: snapshot?.updatedAt,
-            startedAt: snapshot?.startedAt
+            startedAt: snapshot?.startedAt,
+            retriesExhausted: snapshot?.retriesExhausted ?? false
         )
     }
 }

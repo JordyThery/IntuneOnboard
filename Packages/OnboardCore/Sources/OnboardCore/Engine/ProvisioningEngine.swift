@@ -31,10 +31,10 @@ public actor ProvisioningEngine {
 
     /// Automatic attempts per failed item. The daemon is restarted within
     /// seconds while a window polls it, which retries transient failures;
-    /// the limit stops persistent ones from repeating. Try again resets it.
+    /// the limit stops persistent ones from repeating. Retry failed items resets it.
     public static let maxAutomaticAttempts = 3
 
-    /// Whether a new run could change anything without Try again: false
+    /// Whether a new run could change anything without Retry failed items: false
     /// once every enabled item has succeeded, been skipped, or failed the
     /// maximum number of times.
     public static func hasAutomaticWorkRemaining(
@@ -95,15 +95,15 @@ public actor ProvisioningEngine {
                 setRecord(for: item.id, ItemRecord(outcome: .skipped, status: .notNeeded))
                 continue
             }
-            // Attempts exhausted: keep the failure until Try again.
+            // Attempts exhausted: keep the failure until Retry failed items.
             if let previous, previous.outcome == .failed, previous.attempts >= Self.maxAutomaticAttempts {
-                log("item \(item.id): failed \(previous.attempts) times, not retrying automatically — use Try again")
+                log("item \(item.id): failed \(previous.attempts) times, not retrying automatically — use Retry failed items")
                 continue
             }
             // Interrupted (the daemon exited mid-item) as many times as the
             // limit allows: record it as failed.
             if let previous, previous.outcome == .running, previous.attempts >= Self.maxAutomaticAttempts {
-                log("item \(item.id): interrupted \(previous.attempts) times, not retrying automatically — use Try again")
+                log("item \(item.id): interrupted \(previous.attempts) times, not retrying automatically — use Retry failed items")
                 setRecord(for: item.id, ItemRecord(
                     outcome: .failed,
                     status: .failed,
@@ -222,10 +222,18 @@ public actor ProvisioningEngine {
                 statusText: statusTexts[item.id]
             )
         }
+        // A real run's failure that a new daemon start would not retry.
+        let retriesExhausted = engineState == .completedWithErrors
+            && !configuration.dryRun
+            && !Self.hasAutomaticWorkRemaining(
+                items: configuration.provisioning?.items ?? [],
+                records: state.items
+            )
         return ProgressSnapshot(
             engineState: engineState,
             items: items,
-            startedAt: state.lastRunAt
+            startedAt: state.lastRunAt,
+            retriesExhausted: retriesExhausted
         )
     }
 }

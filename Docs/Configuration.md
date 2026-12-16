@@ -73,10 +73,10 @@ is shown to any user on it. New Macs get the full flow.
 The decision is taken once, before the first run, and stored in
 `device.json` (`skippedAsExisting`), so a new Mac never turns into an
 existing one later. Turning the rule off afterwards does not undo it. To run
-a skipped Mac anyway, give it a profile without `skip`, then run
-`sudo "$ONBOARDD" reset --device --user <name>` (`$ONBOARDD` is the daemon's
-path; see Validating); with `skip` still on, the
-Mac is classified again and skipped again.
+a skipped Mac anyway, run `sudo "$ONBOARDD" reset --device --user <name>`
+(`$ONBOARDD` is the daemon's path; see Validating). A reset Mac always runs
+provisioning again, with `skip` on or off, and is never classified as
+existing afterwards.
 
 Deploy the profile before or together with the package. Without it, an
 existing Mac that installs the package waits for the profile like any other
@@ -163,15 +163,21 @@ appended.
 - Items run in order; a failure does not stop the remaining items.
 - A failed **required** item withholds the completion marker.
 - A failed item is retried automatically up to three times. After that it is
-  retried only when a user presses **Try again**. Preflight failures follow the
-  same limit.
-- During Setup Assistant the window shows the failure and `supportText`. With
-  `allowContinueOnError` it closes after five seconds; without it, it stays
-  until the session ends.
-- At the next login the failure is shown before onboarding, with **Try again**
-  and **Continue anyway**. **Continue anyway** requires `allowContinueOnError`
-  unless onboarding is configured. Dismissing the window is remembered until a
-  later run fails.
+  retried only when a user presses **Retry failed items**. Preflight failures
+  follow the same limit.
+- During Setup Assistant the window shows the failure and `supportText`, and
+  never keeps Setup Assistant from going on:
+  - With `allowContinueOnError` it closes after five seconds.
+  - Without it, once the automatic retries are used up, it shows **Retry
+    failed items** and **Continue anyway**. **Continue anyway** closes the
+    window so Setup Assistant can create the user account. The completion
+    marker stays withheld, and `onboard.log` records the failed item ids.
+  - With `dryRun` it always closes five seconds after the run, whatever the
+    result.
+- At the next login the failure is shown before onboarding, with **Retry
+  failed items** and **Continue anyway**. **Continue anyway** requires
+  `allowContinueOnError` unless onboarding is configured. Dismissing the
+  window is remembered until a later run fails.
 
 ### Device name
 

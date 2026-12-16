@@ -94,6 +94,10 @@ struct Status: ParsableCommand {
     private static func provisioningPhrase(_ device: DeviceState?) -> String {
         guard let device else { return "provisioning: not started" }
         if device.skippedAsExisting { return "provisioning: skipped (existing Mac)" }
+        // Left by `reset --device` before the next run starts.
+        if device.items.isEmpty, device.lastRunAt == nil, device.completedAt == nil {
+            return "provisioning: not started"
+        }
         let terminal = device.items.values.filter { $0.outcome.isTerminal }
         let failed = device.items.values.filter { $0.outcome == .failed }
         if device.completedAt != nil {
@@ -132,6 +136,8 @@ struct Status: ParsableCommand {
             let deviceComplete: Bool
             let deviceCompletedAt: Date?
             let lastRunAt: Date?
+            /// Set by `reset --device`.
+            let deviceResetAt: Date?
             let items: [String: ItemRecord]
             /// Absent when no user is logged in.
             let onboarding: Onboarding?
@@ -140,6 +146,7 @@ struct Status: ParsableCommand {
             deviceComplete: device?.completedAt != nil,
             deviceCompletedAt: device?.completedAt,
             lastRunAt: device?.lastRunAt,
+            deviceResetAt: device?.resetAt,
             items: device?.items ?? [:],
             onboarding: onboarding.map { reported in
                 Onboarding(
@@ -164,7 +171,7 @@ struct Reset: ParsableCommand {
         abstract: "Delete onboarding state for testing. Requires root for device state."
     )
 
-    @Flag(name: .customLong("device"), help: "Remove the device state and marker.")
+    @Flag(name: .customLong("device"), help: "Remove the device state and marker, so provisioning runs again.")
     var device = false
 
     @Option(name: .customLong("user"), help: "Remove the named user's state (repeatable).")
@@ -187,8 +194,10 @@ struct Reset: ParsableCommand {
                 print("reset --device must run as root")
                 throw ArgumentParser.ExitCode(OnboardCore.ExitCode.notRoot.rawValue)
             }
-            try store.reset()
-            print("device state removed")
+            // Leaves a state recording the reset, so `existingMacs` cannot
+            // mark the Mac complete instead of provisioning it again.
+            try store.resetDevice()
+            print("device state reset — provisioning runs again at the next daemon start")
         }
         for user in users {
             guard let url = Self.userStateFile(for: user) else {
