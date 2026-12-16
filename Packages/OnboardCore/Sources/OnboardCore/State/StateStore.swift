@@ -58,19 +58,24 @@ public struct UserState: Codable, Equatable, Sendable {
     /// Start time (`DeviceState.lastRunAt`) of the failed provisioning run
     /// this user dismissed. The failure is shown again only for a later run.
     public var dismissedProvisioningRunAt: Date?
+    /// Optional steps the user moved past without finishing them. They
+    /// count as gone through for the completion marker.
+    public var skippedStepIDs: [String]
 
     public init(
         schemaVersion: Int = 1,
         items: [String: ItemRecord] = [:],
         completedAt: Date? = nil,
         appliedWallpaperSHA256: String? = nil,
-        dismissedProvisioningRunAt: Date? = nil
+        dismissedProvisioningRunAt: Date? = nil,
+        skippedStepIDs: [String] = []
     ) {
         self.schemaVersion = schemaVersion
         self.items = items
         self.completedAt = completedAt
         self.appliedWallpaperSHA256 = appliedWallpaperSHA256
         self.dismissedProvisioningRunAt = dismissedProvisioningRunAt
+        self.skippedStepIDs = skippedStepIDs
     }
 
     /// Tolerates keys missing from older files.
@@ -81,6 +86,36 @@ public struct UserState: Codable, Equatable, Sendable {
         completedAt = try container.decodeIfPresent(Date.self, forKey: .completedAt)
         appliedWallpaperSHA256 = try container.decodeIfPresent(String.self, forKey: .appliedWallpaperSHA256)
         dismissedProvisioningRunAt = try container.decodeIfPresent(Date.self, forKey: .dismissedProvisioningRunAt)
+        skippedStepIDs = try container.decodeIfPresent([String].self, forKey: .skippedStepIDs) ?? []
+    }
+}
+
+/// What happened over Setup Assistant, kept across daemon restarts. A
+/// separate file, because a dry run never writes `device.json`. Removed by
+/// `reset --device` with the rest of the device state.
+public struct SetupAssistantSession: Codable, Equatable, Sendable {
+    /// The window was shown and has closed: on its own, with Continue
+    /// anyway, or with ⌃⌥⌘Q. It is not launched again during Setup Assistant.
+    public var windowClosedAt: Date?
+    /// A dry run's preflight failed during Setup Assistant. It is not run
+    /// again automatically until a user has logged in.
+    public var dryRunPreflightFailedAt: Date?
+
+    public init(windowClosedAt: Date? = nil, dryRunPreflightFailedAt: Date? = nil) {
+        self.windowClosedAt = windowClosedAt
+        self.dryRunPreflightFailedAt = dryRunPreflightFailedAt
+    }
+
+    /// Whether the daemon may launch the window into Setup Assistant.
+    public var mayLaunchWindow: Bool {
+        windowClosedAt == nil
+    }
+
+    /// Whether a new daemon start reports the dry run's earlier preflight
+    /// failure instead of running preflight again. Only during Setup
+    /// Assistant: at login a dry run checks again.
+    public func skipsDryRunPreflight(dryRun: Bool, consoleIsSetupAssistant: Bool) -> Bool {
+        dryRun && consoleIsSetupAssistant && dryRunPreflightFailedAt != nil
     }
 }
 
@@ -118,6 +153,7 @@ public struct StateStore: Sendable {
     public var stateDirectory: URL { rootDirectory.appending(path: "state") }
     public var progressFileURL: URL { rootDirectory.appending(path: "progress.json") }
     public var deviceStateURL: URL { stateDirectory.appending(path: "device.json") }
+    public var setupAssistantSessionURL: URL { stateDirectory.appending(path: "setup-assistant.json") }
 
     public func userStateURL() -> URL {
         stateDirectory.appending(path: "user.json")
@@ -131,6 +167,14 @@ public struct StateStore: Sendable {
 
     public func saveDeviceState(_ state: DeviceState) throws {
         try save(state, to: deviceStateURL)
+    }
+
+    public func loadSetupAssistantSession() throws -> SetupAssistantSession? {
+        try load(SetupAssistantSession.self, from: setupAssistantSessionURL)
+    }
+
+    public func saveSetupAssistantSession(_ session: SetupAssistantSession) throws {
+        try save(session, to: setupAssistantSessionURL)
     }
 
     public func loadUserState() throws -> UserState? {

@@ -219,7 +219,8 @@ public actor ProvisioningEngine {
                 outcome: record?.outcome ?? .pending,
                 status: record?.status ?? .waiting,
                 detail: record?.detail ?? [:],
-                statusText: statusTexts[item.id]
+                statusText: statusTexts[item.id],
+                attempts: record?.attempts ?? 0
             )
         }
         // A real run's failure that a new daemon start would not retry.

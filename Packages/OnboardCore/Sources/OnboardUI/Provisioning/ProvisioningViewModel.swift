@@ -7,7 +7,18 @@ import SwiftUI
 @Observable
 public final class ProvisioningViewModel {
     public private(set) var display: ProvisioningDisplay
+    /// While the retry request is with the daemon.
     public private(set) var isRetrying = false
+    /// From a press of Retry failed items until the result has settled
+    /// again: the automatic attempts that follow belong to the same round.
+    public private(set) var isRetryRoundActive = false
+
+    /// Retry failed items is disabled, and presses are ignored, while a
+    /// round runs: one the user started, or the daemon's own automatic
+    /// attempts.
+    public var isRetryInProgress: Bool {
+        isRetrying || isRetryRoundActive || display.isRetryingAutomatically
+    }
 
     private let source: any ProgressProviding
     private let loadConfiguration: @Sendable () -> Configuration?
@@ -74,17 +85,28 @@ public final class ProvisioningViewModel {
         await source.recordContinueAnyway(failedItemIDs: failed)
     }
 
+    /// The window over Setup Assistant is about to close by itself. Stops
+    /// polling, since a poll can start the daemon again, and tells the
+    /// daemon not to launch the window again during Setup Assistant.
+    public func recordSetupAssistantWindowClosing() async {
+        stop()
+        await source.recordSetupAssistantWindowClosed()
+    }
+
     public func retry() async {
-        guard !isRetrying else { return }
+        guard !isRetryInProgress else { return }
         isRetrying = true
+        isRetryRoundActive = true
         // The daemon may just be starting and not yet accept a retry; ask
         // again shortly. It rejects requests it is not ready for, so this
         // cannot start two runs.
-        if await source.requestRetry() == false {
+        var started = await source.requestRetry()
+        if !started {
             try? await Task.sleep(for: .milliseconds(750))
-            _ = await source.requestRetry()
+            started = await source.requestRetry()
         }
         isRetrying = false
+        if !started { isRetryRoundActive = false }
         await refresh()
         // A new run started; resume polling.
         start(pollInterval: pollInterval)
@@ -97,5 +119,9 @@ public final class ProvisioningViewModel {
         }
         let snapshot = await source.currentSnapshot()
         display = .make(configuration: configuration, snapshot: snapshot, deviceInfo: deviceInfo)
+        // The round ends once the daemon will not retry by itself any more.
+        if isRetryRoundActive, !isRetrying, display.isSettled {
+            isRetryRoundActive = false
+        }
     }
 }

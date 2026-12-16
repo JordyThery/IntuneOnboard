@@ -43,6 +43,8 @@ public struct ProvisioningDisplay: Equatable, Sendable {
         /// A script's `status:` text; shown instead of the status label.
         public let statusText: String?
         public let required: Bool
+        /// Attempts in the current round.
+        public let attempts: Int
 
         public init(
             id: String,
@@ -52,7 +54,8 @@ public struct ProvisioningDisplay: Equatable, Sendable {
             outcome: ItemOutcome = .pending,
             status: StatusKind = .waiting,
             statusText: String? = nil,
-            required: Bool = true
+            required: Bool = true,
+            attempts: Int = 0
         ) {
             self.id = id
             self.title = title
@@ -62,6 +65,7 @@ public struct ProvisioningDisplay: Equatable, Sendable {
             self.status = status
             self.statusText = statusText
             self.required = required
+            self.attempts = attempts
         }
     }
 
@@ -193,6 +197,26 @@ public struct ProvisioningDisplay: Equatable, Sendable {
         return retriesExhausted ? .offersContinueAnyway : .inProgress
     }
 
+    /// A failed run that the daemon is still retrying by itself: the next
+    /// daemon start runs the failed items again. Retry failed items is
+    /// not offered until this round has settled.
+    public var isRetryingAutomatically: Bool {
+        phase == .completedWithErrors && failedCount > 0 && !isSettled
+    }
+
+    /// The attempt running now, or the next automatic one while the daemon
+    /// is between attempts. nil when nothing is being retried.
+    public var attemptInProgress: Int? {
+        if let running = rows.filter({ $0.outcome == .running }).map(\.attempts).max(), running > 0 {
+            return running
+        }
+        guard isRetryingAutomatically else { return nil }
+        return rows
+            .filter { $0.outcome == .failed && $0.attempts < ProvisioningEngine.maxAutomaticAttempts }
+            .map { $0.attempts + 1 }
+            .min()
+    }
+
     /// Ids of the failed items, for the log.
     public var failedItemIDs: [String] {
         rows.filter { $0.outcome == .failed }.map(\.id)
@@ -240,7 +264,8 @@ public struct ProvisioningDisplay: Equatable, Sendable {
                     outcome: state?.outcome ?? .pending,
                     status: state?.status ?? .waiting,
                     statusText: state?.statusText,
-                    required: item.required
+                    required: item.required,
+                    attempts: state?.attempts ?? 0
                 )
             }
         } else {
@@ -250,7 +275,8 @@ public struct ProvisioningDisplay: Equatable, Sendable {
                     title: state.id,
                     outcome: state.outcome,
                     status: state.status,
-                    statusText: state.statusText
+                    statusText: state.statusText,
+                    attempts: state.attempts
                 )
             }
         }

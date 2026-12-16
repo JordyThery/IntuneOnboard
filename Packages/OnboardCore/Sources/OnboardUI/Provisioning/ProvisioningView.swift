@@ -296,7 +296,9 @@ public struct ProvisioningView: View {
                     .frame(maxWidth: .infinity)
             }
 
-            if display.phase.isFinished, offersRetry || (onDismiss != nil && canDismiss) {
+            // Also while a retry round runs, so the button shows its progress.
+            if display.phase.isFinished || model.isRetryRoundActive,
+               showsRetry || (onDismiss != nil && canDismiss) {
                 buttons
             }
 
@@ -368,11 +370,31 @@ public struct ProvisioningView: View {
     @ViewBuilder
     private var buttons: some View {
         HStack(spacing: 12) {
-            if offersRetry {
-                Button(ProvisioningStrings.retry) {
+            if showsRetry {
+                // Disabled while a round runs, so a failure that returns
+                // within milliseconds still shows that something happened.
+                Button {
                     Task { await model.retry() }
+                } label: {
+                    if model.isRetryInProgress {
+                        // A spinner beside the changed label, as the HIG
+                        // describes for buttons whose action takes a while.
+                        HStack(spacing: 6) {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text(display.attemptInProgress.map {
+                                ProvisioningStrings.retrying(
+                                    attempt: $0,
+                                    of: ProvisioningEngine.maxAutomaticAttempts
+                                )
+                            } ?? ProvisioningStrings.retryingWithoutAttempt)
+                            .monospacedDigit()
+                        }
+                    } else {
+                        Text(ProvisioningStrings.retry)
+                    }
                 }
-                .disabled(model.isRetrying)
+                .disabled(model.isRetryInProgress)
             }
 
             // Omitted, not disabled, when a failed run cannot be dismissed.
@@ -404,6 +426,11 @@ public struct ProvisioningView: View {
     private var offersRetry: Bool {
         guard display.canRetry else { return false }
         return presentation != .kiosk || display.setupAssistantOutcome == .offersContinueAnyway
+    }
+
+    /// Offered, or kept in place, disabled, while the round it started runs.
+    private var showsRetry: Bool {
+        offersRetry || model.isRetryRoundActive
     }
 }
 

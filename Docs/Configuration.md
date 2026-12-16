@@ -162,9 +162,11 @@ appended.
 
 - Items run in order; a failure does not stop the remaining items.
 - A failed **required** item withholds the completion marker.
-- A failed item is retried automatically up to three times. After that it is
-  retried only when a user presses **Retry failed items**. Preflight failures
-  follow the same limit.
+- A failed item is tried at most three times in total: the first attempt and
+  two automatic retries. After that it is retried only when a user presses
+  **Retry failed items**, which starts a new round of three. Preflight
+  failures follow the same limit. At login the button is disabled, and shows
+  which attempt is running, until the round has finished.
 - During Setup Assistant the window shows the failure and `supportText`, and
   never keeps Setup Assistant from going on:
   - With `allowContinueOnError` it closes after five seconds.
@@ -173,7 +175,10 @@ appended.
     window so Setup Assistant can create the user account. The completion
     marker stays withheld, and `onboard.log` records the failed item ids.
   - With `dryRun` it always closes five seconds after the run, whatever the
-    result.
+    result. A dry run whose preflight failed is not retried until a user
+    logs in.
+  - Once the window has closed, it is not shown again during Setup
+    Assistant.
 - At the next login the failure is shown before onboarding, with **Retry
   failed items** and **Continue anyway**. **Continue anyway** requires
   `allowContinueOnError` unless onboarding is configured. Dismissing the
@@ -227,7 +232,7 @@ removed when all steps are done. Preview with
 | `kind` | string | required | |
 | `title`, `subtitle` | localized | per kind | |
 | `icon` | icon | per kind | |
-| `required` | bool | `true` | A failure withholds the completion marker. |
+| `required` | bool | `true` | A failure withholds the completion marker. Onboarding: the step cannot be skipped. |
 | `enabled` | bool | `true` | Disabled items are skipped. |
 | `timeout` | int | per kind | Seconds. Used by provisioning items; accepted on onboarding items but has no effect there. |
 | `validatePath` | string | — | Must exist after the item succeeds, or it fails. |
@@ -236,8 +241,10 @@ Onboarding items also accept `mode` (`automatic` or `interactive`) and
 `buttonTitle` (localized). `defaultApps` and `open` are always interactive.
 
 An item ends as **success**, **skipped** (not applicable, or already in the
-desired state) or **failed**. The completion marker is written when every
-required item succeeded or was skipped.
+desired state) or **failed**. The provisioning completion marker is written
+when every required item succeeded or was skipped. The onboarding marker also
+waits until the user has gone through every step; see
+[Onboarding behavior](Onboarding-Behavior.md#status).
 
 ## Provisioning items
 

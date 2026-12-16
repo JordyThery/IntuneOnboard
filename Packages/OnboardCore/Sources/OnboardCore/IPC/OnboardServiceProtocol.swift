@@ -15,6 +15,10 @@ import Foundation
     /// Stops relaunching the UI for this run (⌃⌥⌘Q). Provisioning continues.
     func suppressUIRelaunch(reply: @escaping @Sendable (Bool) -> Void)
 
+    /// The window over Setup Assistant is closing by itself after showing
+    /// the result. The daemon does not launch it again during Setup Assistant.
+    func recordSetupAssistantWindowClosed(reply: @escaping @Sendable (Bool) -> Void)
+
     /// Downloads the wallpaper item's source at `sourceIndex` to the shared
     /// location. The URL comes from the daemon's configuration. Replies with a
     /// JSON `RootOperationReply`.

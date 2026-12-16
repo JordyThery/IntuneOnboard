@@ -35,6 +35,13 @@ nonisolated final class OnboardService: NSObject, OnboardServiceProtocol, @unche
         }
     }
 
+    func recordSetupAssistantWindowClosed(reply: @escaping @Sendable (Bool) -> Void) {
+        Task {
+            await coordinator.recordSetupAssistantWindowClosed()
+            reply(true)
+        }
+    }
+
     func suppressUIRelaunch(reply: @escaping @Sendable (Bool) -> Void) {
         Task {
             await coordinator.suppressUIRelaunch()

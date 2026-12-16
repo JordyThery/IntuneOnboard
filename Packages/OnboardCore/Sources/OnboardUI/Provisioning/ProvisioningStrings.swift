@@ -34,6 +34,16 @@ enum ProvisioningStrings {
     static var retry: LocalizedStringResource {
         .module("Retry failed items", comment: "Button that runs the failed items again.")
     }
+    /// The Retry failed items button while a round of attempts runs.
+    static func retrying(attempt: Int, of total: Int) -> LocalizedStringResource {
+        .module(
+            "Retrying… (attempt \(attempt) of \(total))",
+            comment: "Disabled button while failed items are tried again. First the attempt running now, then the number of attempts per round."
+        )
+    }
+    static var retryingWithoutAttempt: LocalizedStringResource {
+        .module("Retrying…", comment: "Disabled button while failed items are tried again, before the attempt number is known.")
+    }
     static var done: LocalizedStringResource {
         .module("Done", comment: "Button that closes the provisioning card.")
     }

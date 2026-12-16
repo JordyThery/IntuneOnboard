@@ -95,6 +95,21 @@ public actor OnboardingEngine {
         await probes.currentDockItems()
     }
 
+    /// The user moved to another step without finishing this one. An
+    /// optional step then counts as gone through for the marker; a required
+    /// step cannot be skipped. Does not change the step's status.
+    public func skip(itemID: String) async -> [StepState] {
+        guard let item = items.first(where: { $0.id == itemID }), item.enabled, !item.required,
+              !state.skippedStepIDs.contains(itemID)
+        else {
+            return await refresh()
+        }
+        state.skippedStepIDs.append(itemID)
+        persist()
+        OnboardLog.app.notice("onboarding \(itemID, privacy: .public): skipped by the user")
+        return await refresh()
+    }
+
     /// Marks a `manual` `open` step as done.
     public func markDone(itemID: String) async -> [StepState] {
         guard let item = items.first(where: { $0.id == itemID }),
@@ -109,16 +124,35 @@ public actor OnboardingEngine {
 
     // MARK: - Marker
 
-    /// Written once every required step has succeeded or been skipped.
+    /// Written once the user has gone through every step, and every
+    /// required step has succeeded or was already done. Optional steps
+    /// count too, so a guide without required steps is not complete before
+    /// its first step has run.
     private func writeMarkerIfEarned(_ states: [StepState]) {
         guard state.completedAt == nil else { return }
         let requiredIDs = items.filter(\.required).map(\.id)
         guard MarkerLogic.markerEligible(requiredIDs: requiredIDs, records: state.items) else {
             return
         }
+        guard states.allSatisfy(isGoneThrough) else { return }
         state.completedAt = .now
         persist()
         OnboardLog.app.notice("onboarding: user completion marker written")
+    }
+
+    /// Done, kept as it is, not needed, or (optional steps only) skipped
+    /// by the user. A success record counts even if the user later undid
+    /// the change, such as picking another wallpaper.
+    private func isGoneThrough(_ step: StepState) -> Bool {
+        switch step.status {
+        case .completed, .canContinue:
+            return true
+        case .suggested:
+            if let outcome = step.record?.outcome, outcome == .success || outcome == .skipped {
+                return true
+            }
+            return !step.item.required && state.skippedStepIDs.contains(step.id)
+        }
     }
 
     private func runningStatus(for kind: OnboardingItem.Kind) -> StatusKind {
@@ -138,6 +172,7 @@ public actor OnboardingEngine {
             onDisk.items = state.items
             onDisk.completedAt = state.completedAt
             onDisk.appliedWallpaperSHA256 = state.appliedWallpaperSHA256
+            onDisk.skippedStepIDs = state.skippedStepIDs
             try store.saveUserState(onDisk)
         } catch {
             OnboardLog.app.error("user state save failed: \(error.localizedDescription, privacy: .public)")

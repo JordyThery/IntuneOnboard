@@ -93,6 +93,21 @@ actor DaemonCoordinator {
         // Nothing left to retry automatically: report the last result without
         // re-running preflight or device naming.
         if configuration == nil { configuration = try? ConfigLoader.load() }
+        // A dry run whose preflight already failed over Setup Assistant
+        // reports that result again instead of retrying, so a window that
+        // starts the daemon does not get a new failure (and window) each time.
+        if let configuration, setupAssistantSession().skipsDryRunPreflight(
+            dryRun: configuration.dryRun,
+            consoleIsSetupAssistant: ConsoleUser.current()?.isSetupAssistant == true
+        ) {
+            log("dry run: preflight already failed during Setup Assistant — not retrying it automatically until a user logs in")
+            phase = .finished(ProvisioningEngine.Result(markerWritten: false, failedRequiredIDs: [], dryRun: true))
+            let ineligible = configuration.requireADE
+                ? !(await Preflight().isADEEnrolled())
+                : false
+            publish(state: .preflightFailed, ineligible: ineligible)
+            return (ineligible ? ExitCode.notADE : .networkPreflightFailed).rawValue
+        }
         if let configuration, configuration.dryRun != true {
             if let settled = settledResult(configuration) {
                 log("nothing left to attempt automatically — last result stands; Retry failed items to start over")
@@ -150,10 +165,10 @@ actor DaemonCoordinator {
         publish(state: .preflight)
         do {
             try await Preflight().run(configuration: configuration)
-            recordPreflightOutcome(failed: false)
+            recordPreflightOutcome(failed: false, configuration: configuration)
         } catch let error as PreflightError {
             log("preflight failed: \(error.description)")
-            recordPreflightOutcome(failed: true)
+            recordPreflightOutcome(failed: true, configuration: configuration)
             // An ineligible Mac must also skip onboarding.
             publish(
                 state: .preflightFailed,
@@ -163,7 +178,7 @@ actor DaemonCoordinator {
             return error.exitCode.rawValue
         } catch {
             log("preflight failed: \(error.localizedDescription)")
-            recordPreflightOutcome(failed: true)
+            recordPreflightOutcome(failed: true, configuration: configuration)
             publish(state: .preflightFailed, retriesExhausted: preflightRetriesExhausted(configuration))
             return ExitCode.completedWithErrors.rawValue
         }
@@ -259,13 +274,22 @@ actor DaemonCoordinator {
         (try? store.loadDeviceState())?.completedAt != nil
     }
 
-    /// Counts consecutive preflight failures; a pass resets the count.
-    private func recordPreflightOutcome(failed: Bool) {
-        var state = (try? store.loadDeviceState()) ?? DeviceState()
-        let updated = failed ? state.preflightFailures + 1 : 0
-        guard updated != state.preflightFailures else { return }
-        state.preflightFailures = updated
-        try? store.saveDeviceState(state)
+    /// Counts a real run's consecutive preflight failures; a pass resets the
+    /// count. See `PreflightOutcomeRecording` for dry runs.
+    private func recordPreflightOutcome(failed: Bool, configuration: Configuration) {
+        let changes = PreflightOutcomeRecording.changes(
+            failed: failed,
+            dryRun: configuration.dryRun,
+            consoleIsSetupAssistant: ConsoleUser.current()?.isSetupAssistant == true,
+            deviceState: (try? store.loadDeviceState()) ?? nil,
+            session: setupAssistantSession()
+        )
+        if let state = changes.deviceState {
+            try? store.saveDeviceState(state)
+        }
+        if let session = changes.session {
+            saveSetupAssistantSession(session)
+        }
     }
 
     /// Whether the next daemon start would skip preflight. Never in a dry
@@ -287,9 +311,11 @@ actor DaemonCoordinator {
         return ProvisioningEngine.Result(markerWritten: false, failedRequiredIDs: failed)
     }
 
-    /// Whether the session monitor should keep the window up.
+    /// Whether the session monitor should keep the window up. Never once
+    /// this Setup Assistant's window has closed, even after a daemon restart.
     func isRunActive() -> Bool {
         guard !uiSuppressed else { return false }
+        guard setupAssistantSession().mayLaunchWindow else { return false }
         // Not decided yet. A daemon started only to answer the app (for
         // example Continue anyway) must not relaunch the window before it
         // has read the settled result.
@@ -311,6 +337,7 @@ actor DaemonCoordinator {
         guard !uiSuppressed else { return }
         uiSuppressed = true
         log("UI relaunch suppressed by the administrator escape hatch; provisioning continues")
+        recordSetupAssistantWindowClosed(logged: false)
     }
 
     /// Continue anyway over Setup Assistant: the user closed the window on
@@ -320,6 +347,21 @@ actor DaemonCoordinator {
         uiSuppressed = true
         let items = failedItemIDs.isEmpty ? "none (preflight)" : failedItemIDs.joined(separator: ", ")
         log("Continue anyway pressed over Setup Assistant — failed items: \(items); device marker withheld, the failure is shown again at the next login")
+        recordSetupAssistantWindowClosed(logged: false)
+    }
+
+    /// The window over Setup Assistant closed, or is closing by itself.
+    /// Saved, so a later daemon start during Setup Assistant does not open
+    /// it again. Ignored outside Setup Assistant.
+    func recordSetupAssistantWindowClosed(logged: Bool = true) {
+        guard ConsoleUser.current()?.isSetupAssistant == true else { return }
+        var session = setupAssistantSession()
+        guard session.windowClosedAt == nil else { return }
+        session.windowClosedAt = .now
+        saveSetupAssistantSession(session)
+        if logged {
+            log("the window over Setup Assistant closed after showing the result; it is not shown again during Setup Assistant")
+        }
     }
 
     func latestSnapshot() -> ProgressSnapshot? {
@@ -332,7 +374,7 @@ actor DaemonCoordinator {
         guard case .finished(let result) = phase, !result.markerWritten,
               let configuration else { return false }
         log("retry requested over XPC")
-        recordPreflightOutcome(failed: false)
+        recordPreflightOutcome(failed: false, configuration: configuration)
         await exitGate.beginWork()
         let result2 = await runEngine(configuration: configuration, clearAttemptCounts: true)
         phase = .finished(result2)
@@ -341,6 +383,18 @@ actor DaemonCoordinator {
     }
 
     // MARK: - Internals
+
+    private func setupAssistantSession() -> SetupAssistantSession {
+        ((try? store.loadSetupAssistantSession()) ?? nil) ?? SetupAssistantSession()
+    }
+
+    private func saveSetupAssistantSession(_ session: SetupAssistantSession) {
+        do {
+            try store.saveSetupAssistantSession(session)
+        } catch {
+            log("could not save the Setup Assistant state: \(error.localizedDescription)")
+        }
+    }
 
     private func updateSnapshot(_ new: ProgressSnapshot) {
         snapshot = new

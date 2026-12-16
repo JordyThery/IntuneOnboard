@@ -165,6 +165,104 @@ import Testing
         #expect(!exhausted.canRetry)
     }
 
+    /// With `allowContinueOnError`, a preflight failure does not close the
+    /// window, so it cannot reopen in a loop: the window stays while the
+    /// daemon retries, and offers Continue anyway once the limit is reached.
+    @Test func allowContinueOnErrorKeepsThePreflightFailureOnScreenUntilItsLimit() {
+        let retrying = ProvisioningDisplay.make(
+            configuration: configuration(allowContinueOnError: true),
+            snapshot: snapshot(.preflightFailed, badOutcome: .pending)
+        )
+        #expect(retrying.setupAssistantOutcome == .inProgress)
+
+        let exhausted = ProvisioningDisplay.make(
+            configuration: configuration(allowContinueOnError: true),
+            snapshot: snapshot(.preflightFailed, badOutcome: .pending, retriesExhausted: true)
+        )
+        #expect(exhausted.setupAssistantOutcome == .offersContinueAnyway)
+    }
+
+    // MARK: - The window does not come back (1.4.0-test1, check 3)
+
+    @Test func aClosedWindowIsNotLaunchedAgainAfterADaemonRestart() throws {
+        let store = makeStore()
+        #expect(((try store.loadSetupAssistantSession()) ?? SetupAssistantSession()).mayLaunchWindow)
+
+        try store.saveSetupAssistantSession(SetupAssistantSession(windowClosedAt: Date(timeIntervalSince1970: 1_790_000_000)))
+        // A new daemon reads the file.
+        let reread = try #require(try StateStore(rootDirectory: store.rootDirectory).loadSetupAssistantSession())
+        #expect(!reread.mayLaunchWindow)
+    }
+
+    @Test func resetDeviceForgetsTheSetupAssistantSession() throws {
+        let store = makeStore()
+        try store.saveSetupAssistantSession(SetupAssistantSession(windowClosedAt: .now, dryRunPreflightFailedAt: .now))
+        try store.resetDevice()
+        #expect(try store.loadSetupAssistantSession() == nil)
+    }
+
+    /// The first failure is recorded; later daemon starts over Setup
+    /// Assistant report it instead of running preflight again. At login a
+    /// dry run checks again.
+    @Test func aDryRunPreflightFailureIsNotRetriedDuringSetupAssistant() {
+        let failedAt = Date(timeIntervalSince1970: 1_790_000_000)
+        let first = PreflightOutcomeRecording.changes(
+            failed: true, dryRun: true, consoleIsSetupAssistant: true,
+            deviceState: nil, session: SetupAssistantSession(), now: failedAt
+        )
+        #expect(first.deviceState == nil, "a dry run writes no device state")
+        let session = try? #require(first.session)
+        #expect(session?.dryRunPreflightFailedAt == failedAt)
+
+        let recorded = session ?? SetupAssistantSession()
+        #expect(recorded.skipsDryRunPreflight(dryRun: true, consoleIsSetupAssistant: true))
+        #expect(!recorded.skipsDryRunPreflight(dryRun: true, consoleIsSetupAssistant: false), "at login it checks again")
+        #expect(!recorded.skipsDryRunPreflight(dryRun: false, consoleIsSetupAssistant: true), "a real run has its own limit")
+        #expect(!SetupAssistantSession().skipsDryRunPreflight(dryRun: true, consoleIsSetupAssistant: true))
+
+        // The first failure's time is kept.
+        let again = PreflightOutcomeRecording.changes(
+            failed: true, dryRun: true, consoleIsSetupAssistant: true,
+            deviceState: nil, session: recorded, now: failedAt.addingTimeInterval(10)
+        )
+        #expect(again == PreflightOutcomeRecording.Changes())
+    }
+
+    /// Dry-run failures used to be counted in `device.json`, where they
+    /// counted toward a later real run's limit.
+    @Test func dryRunPreflightFailuresNeverReachTheDeviceState() {
+        for consoleIsSetupAssistant in [false, true] {
+            for failed in [false, true] {
+                let changes = PreflightOutcomeRecording.changes(
+                    failed: failed, dryRun: true, consoleIsSetupAssistant: consoleIsSetupAssistant,
+                    deviceState: DeviceState(preflightFailures: 2), session: SetupAssistantSession()
+                )
+                #expect(changes.deviceState == nil)
+            }
+        }
+    }
+
+    @Test func aRealRunStillCountsItsPreflightFailures() {
+        let failed = PreflightOutcomeRecording.changes(
+            failed: true, dryRun: false, consoleIsSetupAssistant: true,
+            deviceState: DeviceState(preflightFailures: 1), session: SetupAssistantSession()
+        )
+        #expect(failed.deviceState?.preflightFailures == 2)
+        #expect(failed.session == nil)
+
+        let passed = PreflightOutcomeRecording.changes(
+            failed: false, dryRun: false, consoleIsSetupAssistant: false,
+            deviceState: DeviceState(preflightFailures: 2), session: SetupAssistantSession()
+        )
+        #expect(passed.deviceState?.preflightFailures == 0)
+
+        let unchanged = PreflightOutcomeRecording.changes(
+            failed: false, dryRun: false, consoleIsSetupAssistant: false,
+            deviceState: DeviceState(), session: SetupAssistantSession()
+        )
+        #expect(unchanged == PreflightOutcomeRecording.Changes())
+    }
+
     // MARK: - Unchanged
 
     @Test func allowContinueOnErrorClosesTheWindowAsBefore() {

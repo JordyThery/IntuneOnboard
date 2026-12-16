@@ -21,13 +21,35 @@ public struct ProgressSnapshot: Codable, Equatable, Sendable {
         public let detail: [String: Int]
         /// Text from a script's `status:` line.
         public let statusText: String?
+        /// Attempts in the current round; 0 before the first. Retry failed
+        /// items starts a new round at 1.
+        public let attempts: Int
 
-        public init(id: String, outcome: ItemOutcome, status: StatusKind, detail: [String: Int] = [:], statusText: String? = nil) {
+        public init(
+            id: String,
+            outcome: ItemOutcome,
+            status: StatusKind,
+            detail: [String: Int] = [:],
+            statusText: String? = nil,
+            attempts: Int = 0
+        ) {
             self.id = id
             self.outcome = outcome
             self.status = status
             self.detail = detail
             self.statusText = statusText
+            self.attempts = attempts
+        }
+
+        /// Tolerates a missing `attempts` key.
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            id = try container.decode(String.self, forKey: .id)
+            outcome = try container.decode(ItemOutcome.self, forKey: .outcome)
+            status = try container.decode(StatusKind.self, forKey: .status)
+            detail = try container.decodeIfPresent([String: Int].self, forKey: .detail) ?? [:]
+            statusText = try container.decodeIfPresent(String.self, forKey: .statusText)
+            attempts = try container.decodeIfPresent(Int.self, forKey: .attempts) ?? 0
         }
     }
 
@@ -93,7 +115,8 @@ public struct ProgressSnapshot: Codable, Equatable, Sendable {
                     outcome: record?.outcome ?? .pending,
                     status: record?.status ?? .waiting,
                     detail: record?.detail ?? [:],
-                    statusText: statusTexts[id]
+                    statusText: statusTexts[id],
+                    attempts: record?.attempts ?? 0
                 )
             },
             updatedAt: updatedAt,

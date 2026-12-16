@@ -212,7 +212,7 @@ See [`Operations.md`](Operations.md) for the full deployment reference.
 | Steps succeed but nothing changes | `dryRun` is still set. |
 | `validate-config` reports 0 items | The `.mobileconfig` was validated instead of the `.plist`. |
 | A Dock app was not added | It is not installed; missing apps are skipped. |
-| A failed item did not stop provisioning | It is not `required`. Failed items are retried up to three times, then offered with **Retry failed items** at next login. |
+| A failed item did not stop provisioning | It is not `required`. A failed item is tried up to three times in total, then offered with **Retry failed items** at next login. |
 
 `onboardd` isn't on the `PATH`; set it once:
 

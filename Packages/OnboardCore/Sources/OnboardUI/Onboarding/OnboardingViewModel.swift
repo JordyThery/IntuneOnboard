@@ -118,11 +118,29 @@ public final class OnboardingViewModel {
         guard let next = suggested.first(where: { $0.id != selectedID }) ?? suggested.first else {
             return
         }
+        leaveSelectedStep(for: next.id)
         selectedID = next.id
     }
 
     public func select(_ id: String) {
+        leaveSelectedStep(for: id)
         selectedID = id
+    }
+
+    /// Moving to another step while the selected one is unfinished skips
+    /// it, so the completion marker can be written without it. Only
+    /// optional steps can be skipped; the engine ignores required ones.
+    private func leaveSelectedStep(for nextID: String) {
+        guard let leaving = selected, leaving.id != nextID, !isWorking,
+              leaving.status == .suggested, leaving.record?.outcome != .running
+        else { return }
+        let engine = engine
+        Task { [weak self] in
+            let updated = await engine.skip(itemID: leaving.id)
+            // A step started in the meantime publishes its own result.
+            guard let self, !self.isWorking else { return }
+            self.steps = updated
+        }
     }
 
     private func refresh() async {

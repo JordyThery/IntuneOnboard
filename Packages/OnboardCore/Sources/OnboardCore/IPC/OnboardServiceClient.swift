@@ -49,11 +49,27 @@ public actor OnboardServiceClient: ProgressProviding {
     /// Waits at most two seconds, so the window closes even if the daemon
     /// does not answer.
     public func recordContinueAnyway(failedItemIDs: [String]) async {
-        let acknowledged = await withTaskGroup(of: Bool?.self) { group in
+        let acknowledged = await withinTwoSeconds { service, reply in
+            service.recordContinueAnyway(failedItemIDs: failedItemIDs, reply: reply)
+        }
+        OnboardLog.app.notice("Continue anyway reported to the daemon: \(acknowledged == true ? "acknowledged" : "no answer", privacy: .public)")
+    }
+
+    /// Waits at most two seconds, like Continue anyway.
+    public func recordSetupAssistantWindowClosed() async {
+        let acknowledged = await withinTwoSeconds { service, reply in
+            service.recordSetupAssistantWindowClosed(reply: reply)
+        }
+        OnboardLog.app.notice("window closing reported to the daemon: \(acknowledged == true ? "acknowledged" : "no answer", privacy: .public)")
+    }
+
+    /// A Bool call that gives up after two seconds; nil when it did.
+    private func withinTwoSeconds(
+        _ call: @escaping @Sendable (OnboardServiceProtocol, @escaping @Sendable (Bool?) -> Void) -> Void
+    ) async -> Bool? {
+        await withTaskGroup(of: Bool?.self) { group in
             group.addTask {
-                await self.withProxy { service, reply in
-                    service.recordContinueAnyway(failedItemIDs: failedItemIDs, reply: reply)
-                }
+                await self.withProxy(call)
             }
             group.addTask {
                 try? await Task.sleep(for: .seconds(2))
@@ -63,7 +79,6 @@ public actor OnboardServiceClient: ProgressProviding {
             group.cancelAll()
             return first
         }
-        OnboardLog.app.notice("Continue anyway reported to the daemon: \(acknowledged == true ? "acknowledged" : "no answer", privacy: .public)")
     }
 
     public func invalidate() {

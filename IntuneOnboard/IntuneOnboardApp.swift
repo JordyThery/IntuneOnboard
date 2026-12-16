@@ -314,6 +314,9 @@ struct RootView: View {
         guard model.display.setupAssistantOutcome == .closesAutomatically else { return }
 
         Task {
+            // Reported now, while the daemon is still up to read it: a later
+            // XPC call would start a new daemon, and with it a new window.
+            await model.recordSetupAssistantWindowClosing()
             try? await Task.sleep(for: .seconds(5))
             let dryRun = model.display.dryRun ? " (dry run)" : ""
             AppTermination.requestExit(reason: "provisioning \(phase.rawValue)\(dryRun)")

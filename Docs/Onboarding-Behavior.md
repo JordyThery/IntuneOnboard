@@ -32,8 +32,12 @@ the user reverts makes the step incomplete again.
 | `demoteUser` | The user is not in the admin group, or is excluded. |
 
 A step that is already complete without having run is recorded as skipped.
-The user's completion marker is written when every required step has
-succeeded or been skipped.
+The user's completion marker is written once the user has gone through every
+step, and every required step has succeeded or was already complete. A step
+is gone through when it is done, kept as it is, not needed, or skipped: the
+user moved on to another step without finishing it. A required step cannot
+be skipped. Until the marker is written, the guide opens again at the next
+login, and finished steps do not run again.
 
 ## Actions
 

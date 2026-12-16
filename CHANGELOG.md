@@ -12,7 +12,25 @@
   provisioned, `onboard.log` records the failed items, and the failure is
   shown again at the next login. `allowContinueOnError` works as before.
 - A dry run no longer holds Setup Assistant: the window shows the result and
-  closes, whatever the outcome.
+  closes, whatever the outcome. Once closed, the window no longer reopens
+  during Setup Assistant, and a dry run whose preflight failed is not retried
+  until a user logs in. Before, a failing preflight in a dry run reopened the
+  window about every ten seconds until Setup Assistant ended.
+- A dry run's preflight failures no longer count toward a real run's limit of
+  three attempts.
+- Onboarding is no longer marked complete before its steps have run when none
+  of them is `required`. The guide is now complete once the user has gone
+  through every step: done it, kept the current setting, or moved on to
+  another step. Steps marked `required` cannot be skipped this way. Until
+  then the guide opens again at the next login. Versions 1.0.1 to 1.3.0 are
+  affected: with only optional steps, the guide was marked complete before
+  its first step ran, so later steps such as `demoteUser` only ran if the
+  user opened them.
+- At login, **Retry failed items** is disabled while a retry round runs and
+  shows which attempt is in progress, for example "Retrying… (attempt 2 of
+  3)". Repeated clicks no longer start extra runs.
+- The documentation now states the retry limit correctly: a failed item is
+  tried at most three times in total, the first attempt included.
 - `reset --device` now always runs provisioning again, also when
   `existingMacs.skip` is on and the Mac was set up more than
   `setupOlderThanHours` ago. Until the run starts, `status` reports
