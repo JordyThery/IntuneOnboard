@@ -197,6 +197,7 @@ struct Reset: ParsableCommand {
             // Leaves a state recording the reset, so `existingMacs` cannot
             // mark the Mac complete instead of provisioning it again.
             try store.resetDevice()
+            Self.recordInLog(Self.deviceResetLine)
             print("device state reset — provisioning runs again at the next daemon start")
         }
         for user in users {
@@ -206,11 +207,33 @@ struct Reset: ParsableCommand {
             }
             if FileManager.default.fileExists(atPath: url.path) {
                 try FileManager.default.removeItem(at: url)
+                Self.recordInLog(Self.userResetLine(for: user))
                 print("user state removed: \(user)")
             } else {
                 print("no state for user: \(user)")
             }
         }
+    }
+
+    static let deviceResetLine = "device state reset by onboardd reset --device"
+
+    static func userResetLine(for user: String) -> String {
+        "user state for \(user) reset by onboardd reset --user"
+    }
+
+    static let defaultLogURL = URL(filePath: "/var/log/IntuneOnboard/onboard.log")
+
+    /// Records a reset in `onboard.log` (the sink adds the time) and the
+    /// unified log, so a run that starts afterwards has a visible cause.
+    /// Without write access to the log, only the unified log gets the line.
+    static func recordInLog(_ line: String, logURL: URL = defaultLogURL) {
+        OnboardLog.daemon.notice("\(line, privacy: .public)")
+        let logging = (try? ConfigLoader.load())?.logging ?? Configuration.Logging()
+        RotatingFileSink(
+            fileURL: logURL,
+            maxFileSizeMB: logging.maxFileSizeMB,
+            keepArchives: logging.keepArchives
+        ).write(line)
     }
 
     /// The user's onboarding state in their home directory: the file the app

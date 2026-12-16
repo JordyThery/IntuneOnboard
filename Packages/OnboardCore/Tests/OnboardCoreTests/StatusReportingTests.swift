@@ -109,3 +109,27 @@ import Testing
         #expect(Reset.userStateFile(for: "no-such-account-\(UUID().uuidString)") == nil)
     }
 }
+
+/// `reset` leaves a line in `onboard.log`, so a run that follows has a
+/// visible cause.
+@Suite struct ResetLoggingTests {
+    @Test func resetsAreRecordedWithTheTime() throws {
+        let logURL = FileManager.default.temporaryDirectory
+            .appending(path: "reset-log-\(UUID().uuidString)/onboard.log")
+        Reset.recordInLog(Reset.deviceResetLine, logURL: logURL)
+        Reset.recordInLog(Reset.userResetLine(for: "jordy"), logURL: logURL)
+
+        let lines = try String(contentsOf: logURL, encoding: .utf8)
+            .split(separator: "\n").map(String.init)
+        #expect(lines.count == 2)
+        #expect(lines[0].hasSuffix(" device state reset by onboardd reset --device"))
+        #expect(lines[1].hasSuffix(" user state for jordy reset by onboardd reset --user"))
+
+        // Each line starts with an ISO 8601 time, like the daemon's lines.
+        let stamp = try #require(lines[0].split(separator: " ").first.map(String.init))
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let time = try #require(formatter.date(from: stamp))
+        #expect(abs(time.timeIntervalSinceNow) < 60)
+    }
+}
