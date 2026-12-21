@@ -252,6 +252,14 @@ public struct StateStore: Sendable {
         try load(UserState.self, from: userStateURL())
     }
 
+    /// Decodes a user state read elsewhere (`UserHomeFile`), without
+    /// moving a damaged file aside. nil when it does not decode.
+    public static func decodeUserState(_ data: Data) -> UserState? {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(UserState.self, from: data)
+    }
+
     public func saveUserState(_ state: UserState) throws {
         try save(state, to: userStateURL())
     }

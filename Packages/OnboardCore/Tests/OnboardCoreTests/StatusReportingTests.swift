@@ -102,11 +102,72 @@ import Testing
     @Test func resetTargetsTheFileStatusReads() throws {
         let user = NSUserName()
         let reset = try #require(Reset.userStateFile(for: user))
-        let status = try #require(StateStore.forUser(named: user)).userStateURL()
-        #expect(reset == status)
+        let app = try #require(StateStore.forUser(named: user)).userStateURL()
+        #expect(reset.path == app.path, "the file the app writes")
         #expect(reset.path.hasPrefix(NSHomeDirectoryForUser(user) ?? "?"))
-        #expect(reset.lastPathComponent == "user.json")
         #expect(Reset.userStateFile(for: "no-such-account-\(UUID().uuidString)") == nil)
+    }
+}
+
+/// Root reads and removes user.json without following symbolic links in
+/// the user's folders.
+@Suite struct UserHomeFileTests {
+    private func makeHome() throws -> URL {
+        let home = FileManager.default.temporaryDirectory.appending(path: "home-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        return home
+    }
+
+    @Test func readsAndRemovesTheRealFile() throws {
+        let home = try makeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let file = UserHomeFile(home: home.path)
+        #expect(file.read().outcome == .absent)
+        #expect(file.remove() == .absent)
+
+        let state = home.appending(path: "Library/Application Support/IntuneOnboard/state")
+        try FileManager.default.createDirectory(at: state, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: state.appending(path: "user.json"))
+        #expect(file.read().data == Data("{}".utf8))
+        #expect(file.remove() == .done)
+        #expect(!FileManager.default.fileExists(atPath: state.appending(path: "user.json").path))
+    }
+
+    /// A folder replaced by a link to another place is refused; the file
+    /// there is neither read nor removed.
+    @Test func aLinkedFolderIsRefused() throws {
+        let home = try makeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let elsewhere = home.appending(path: "elsewhere")
+        try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+        let victim = elsewhere.appending(path: "user.json")
+        try Data("keep".utf8).write(to: victim)
+
+        let parent = home.appending(path: "Library/Application Support/IntuneOnboard")
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: parent.appending(path: "state"), withDestinationURL: elsewhere)
+
+        let file = UserHomeFile(home: home.path)
+        #expect(file.read().data == nil)
+        if case .refused = file.read().outcome {} else { Issue.record("expected refused") }
+        if case .refused = file.remove() {} else { Issue.record("expected refused") }
+        #expect(FileManager.default.fileExists(atPath: victim.path))
+    }
+
+    /// A user.json that is itself a link is removed as a link; its target stays.
+    @Test func aLinkedFileIsNotFollowed() throws {
+        let home = try makeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let target = home.appending(path: "target.json")
+        try Data("keep".utf8).write(to: target)
+        let state = home.appending(path: "Library/Application Support/IntuneOnboard/state")
+        try FileManager.default.createDirectory(at: state, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: state.appending(path: "user.json"), withDestinationURL: target)
+
+        let file = UserHomeFile(home: home.path)
+        #expect(file.read().data == nil)
+        #expect(file.remove() == .done)
+        #expect(FileManager.default.fileExists(atPath: target.path))
     }
 }
 

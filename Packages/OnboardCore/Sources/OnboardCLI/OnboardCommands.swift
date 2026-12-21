@@ -73,10 +73,12 @@ struct Status: ParsableCommand {
 
     /// The console user's onboarding state; nil when no user is logged in
     /// (for example during Setup Assistant).
+    /// Read without following symbolic links and without moving a damaged
+    /// file aside: this runs as root inside the user's home folder.
     static func consoleUserOnboarding() -> (user: String, state: UserState?)? {
         guard let console = ConsoleUser.current(), console.isRealUser else { return nil }
-        guard let store = StateStore.forUser(named: console.name) else { return nil }
-        return (console.name, (try? store.loadUserState()) ?? nil)
+        guard let file = UserHomeFile.userState(of: console.name) else { return nil }
+        return (console.name, file.read().data.flatMap(StateStore.decodeUserState))
     }
 
     /// One line, as stored by an Intune custom attribute.
@@ -204,16 +206,19 @@ struct Reset: ParsableCommand {
             print("device state reset — provisioning runs again at the next daemon start")
         }
         for user in users {
-            guard let url = Self.userStateFile(for: user) else {
+            guard let file = Self.userStateFile(for: user) else {
                 print("no such account: \(user)")
                 continue
             }
-            if FileManager.default.fileExists(atPath: url.path) {
-                try FileManager.default.removeItem(at: url)
+            // Removed without following symbolic links in the user's folders.
+            switch file.remove() {
+            case .done:
                 Self.recordInLog(Self.userResetLine(for: user))
                 print("user state removed: \(user)")
-            } else {
+            case .absent:
                 print("no state for user: \(user)")
+            case .refused(let reason):
+                print("user state for \(user) not removed: \(reason)")
             }
         }
     }
@@ -241,7 +246,7 @@ struct Reset: ParsableCommand {
 
     /// The user's onboarding state in their home directory: the file the app
     /// writes and `status` reads. nil when the account has no home directory.
-    static func userStateFile(for user: String) -> URL? {
-        StateStore.forUser(named: user)?.userStateURL()
+    static func userStateFile(for user: String) -> UserHomeFile? {
+        UserHomeFile.userState(of: user)
     }
 }
