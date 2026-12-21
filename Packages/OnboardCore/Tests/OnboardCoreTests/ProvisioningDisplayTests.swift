@@ -81,9 +81,30 @@ import Testing
         #expect(display.rows[0].title == "Chrome-browser")
     }
 
-    @Test func fallsBackToItemIDWhenConfigHasNoTitle() {
+    /// No configured title: the row carries its kind, never the id, so the
+    /// view can show the built-in title.
+    @Test func untitledItemsCarryTheirKindInsteadOfTheID() {
         let display = ProvisioningDisplay.make(configuration: configuration(), snapshot: nil)
-        #expect(display.rows[1].title == "defender")
+        #expect(display.rows[1].title == nil)
+        #expect(display.rows[1].kind == .installomator)
+        #expect(display.rows[2].title == nil)
+        #expect(display.rows[2].kind == .wait)
+    }
+
+    /// A blank title counts as no title.
+    @Test func blankTitlesCountAsMissing() {
+        let configuration = configuration(items: [
+            ProvisioningItem(
+                id: "blank",
+                kind: .awaitPath(path: "/tmp/x", condition: .exists),
+                title: LocalizedText(plain: "  "),
+                subtitle: LocalizedText(plain: "")
+            ),
+        ])
+        let display = ProvisioningDisplay.make(configuration: configuration, snapshot: nil)
+        #expect(display.rows[0].title == nil)
+        #expect(display.rows[0].subtitle == nil)
+        #expect(display.rows[0].kind == .awaitPath)
     }
 
     @Test func disabledItemsNeverReachTheUI() {
@@ -102,14 +123,17 @@ import Testing
         #expect(display.fractionComplete == 0)
     }
 
-    /// Without a configuration, item ids are used as titles.
-    @Test func noConfigFallsBackToSnapshotIDs() {
+    /// Without a configuration, rows have no title and their position; ids
+    /// are not used as titles.
+    @Test func noConfigFallsBackToSnapshotPositions() {
         let snapshot = ProgressSnapshot(engineState: .running, items: [
             .init(id: "chrome", outcome: .success, status: .installed),
+            .init(id: "defender", outcome: .running, status: .downloading),
         ])
         let display = ProvisioningDisplay.make(configuration: nil, snapshot: snapshot)
-        #expect(display.rows.map(\.id) == ["chrome"])
-        #expect(display.rows[0].title == "chrome")
+        #expect(display.rows.map(\.id) == ["chrome", "defender"])
+        #expect(display.rows.map(\.title) == [nil, nil])
+        #expect(display.rows.map(\.kind) == [.unknown(position: 1), .unknown(position: 2)])
         #expect(display.header.organizationName == nil)
     }
 

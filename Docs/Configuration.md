@@ -248,6 +248,25 @@ removed when all steps are done. Preview with
 Onboarding items also accept `mode` (`automatic` or `interactive`) and
 `buttonTitle` (localized). `defaultApps` and `open` are always interactive.
 
+Without a `title`, `subtitle` or `icon`, an item shows the kind's built-in
+one, in the user's language. The `id` is never shown.
+
+| Kind | Built-in title | Built-in icon |
+|---|---|---|
+| `message` | Information | `info.circle` |
+| `wallpaper` | Wallpaper | `photo` |
+| `dock` | Dock | `dock.rectangle` |
+| `defaultApps` | Default apps | `checkmark.rectangle.stack` |
+| `demoteUser` | Standard account | `person.crop.circle.badge.checkmark` |
+| `open` | Open *app name* or Open *website host*; Open app when the app is not installed yet | the app's icon, `globe` for a website, or `arrow.up.forward.app` for another link |
+| `installomator` | App installation | `app.dashed` |
+| `script` | Configuration | `gearshape` |
+| `wait` | Getting ready | `hourglass` |
+| `awaitPath` | Checking your Mac | `magnifyingglass` |
+
+Onboarding kinds other than `message` also have a built-in subtitle, such as
+"Add the recommended apps to your Dock." Provisioning items have none.
+
 An item ends as **success**, **skipped** (not applicable, or already in the
 desired state) or **failed**. The provisioning completion marker is written
 when every required item succeeded or was skipped. The onboarding marker also

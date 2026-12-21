@@ -33,9 +33,32 @@ public struct ProvisioningDisplay: Equatable, Sendable {
     }
 
     public struct Row: Equatable, Sendable, Identifiable {
+        /// The item's kind, for the built-in title and icon when the profile
+        /// sets none. The id is never shown.
+        public enum Kind: Equatable, Sendable {
+            case installomator
+            case script
+            case wait
+            case awaitPath
+            /// Only a snapshot is available, without the configuration;
+            /// 1-based position in the run.
+            case unknown(position: Int)
+
+            public init(_ kind: ProvisioningItem.Kind) {
+                switch kind {
+                case .installomator: self = .installomator
+                case .script: self = .script
+                case .wait: self = .wait
+                case .awaitPath: self = .awaitPath
+                }
+            }
+        }
+
         public let id: String
-        /// The item id when no title is configured.
-        public let title: String
+        /// The configured title; nil when the profile sets none, and the view
+        /// shows the kind's built-in title.
+        public let title: String?
+        public let kind: Kind
         public let subtitle: String?
         public let icon: IconSpec?
         public let outcome: ItemOutcome
@@ -50,7 +73,8 @@ public struct ProvisioningDisplay: Equatable, Sendable {
 
         public init(
             id: String,
-            title: String,
+            title: String?,
+            kind: Kind,
             subtitle: String? = nil,
             icon: IconSpec? = nil,
             outcome: ItemOutcome = .pending,
@@ -62,6 +86,7 @@ public struct ProvisioningDisplay: Equatable, Sendable {
         ) {
             self.id = id
             self.title = title
+            self.kind = kind
             self.subtitle = subtitle
             self.icon = icon
             self.outcome = outcome
@@ -257,8 +282,8 @@ public struct ProvisioningDisplay: Equatable, Sendable {
     // MARK: - Merge
 
     /// Merges configuration and snapshot; either may be absent. Without a
-    /// snapshot items are pending; without a configuration ids are used as
-    /// titles.
+    /// snapshot items are pending. Titles left out of the profile, or a missing
+    /// configuration, leave `title` nil; ids are never used as titles.
     public static func make(
         configuration: Configuration?,
         snapshot: ProgressSnapshot?,
@@ -290,8 +315,9 @@ public struct ProvisioningDisplay: Equatable, Sendable {
                 let state = states[item.id]
                 return Row(
                     id: item.id,
-                    title: item.title?.resolved(preferredLanguages: preferredLanguages) ?? item.id,
-                    subtitle: item.subtitle?.resolved(preferredLanguages: preferredLanguages),
+                    title: nonEmpty(item.title?.resolved(preferredLanguages: preferredLanguages)),
+                    kind: Row.Kind(item.kind),
+                    subtitle: nonEmpty(item.subtitle?.resolved(preferredLanguages: preferredLanguages)),
                     icon: item.icon,
                     outcome: state?.outcome ?? .pending,
                     status: state?.status ?? .waiting,
@@ -302,10 +328,11 @@ public struct ProvisioningDisplay: Equatable, Sendable {
                 )
             }
         } else {
-            rows = (snapshot?.items ?? []).map { state in
+            rows = (snapshot?.items ?? []).enumerated().map { index, state in
                 Row(
                     id: state.id,
-                    title: state.id,
+                    title: nil,
+                    kind: .unknown(position: index + 1),
                     outcome: state.outcome,
                     status: state.status,
                     statusText: state.statusText,
@@ -327,6 +354,12 @@ public struct ProvisioningDisplay: Equatable, Sendable {
             ineligible: snapshot?.ineligible ?? false,
             hasConfiguration: configuration != nil
         )
+    }
+
+    /// Blank text counts as not set.
+    private static func nonEmpty(_ text: String?) -> String? {
+        guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return text
     }
 }
 

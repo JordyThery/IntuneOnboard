@@ -211,4 +211,21 @@ enum ProvisioningStrings {
         case .awaitingUser: .module("Waiting for you", comment: "Item status: the person at the Mac has to do something before this can finish.")
         }
     }
+
+    // MARK: Built-in item titles, used when the profile sets none
+
+    static func defaultRowTitle(_ kind: ProvisioningDisplay.Row.Kind) -> LocalizedStringResource {
+        switch kind {
+        case .installomator:
+            .module("App installation", comment: "Title of a provisioning item that installs an app, when the profile sets no title.")
+        case .script:
+            .module("Configuration", comment: "Title of a provisioning item that runs a configuration script, when the profile sets no title.")
+        case .wait:
+            .module("Getting ready", comment: "Title of a provisioning item that pauses for a moment, when the profile sets no title.")
+        case .awaitPath:
+            .module("Checking your Mac", comment: "Title of a provisioning item that waits until something is present on the Mac, when the profile sets no title.")
+        case .unknown(let position):
+            .module("Step \(position)", comment: "Title of a provisioning item when its settings can't be read. The number is its position in the list.")
+        }
+    }
 }

@@ -85,4 +85,62 @@ enum OnboardingStrings {
             comment: "Result of the Dock step. The first number is how many apps were added, the second how many were skipped because they are not installed."
         )
     }
+
+    // MARK: Built-in step text, used when the profile sets none
+
+    static func defaultStepTitle(_ kind: StepKindText) -> LocalizedStringResource {
+        switch kind {
+        case .message:
+            .module("Information", comment: "Title of an informational onboarding step, when the profile sets no title.")
+        case .wallpaper:
+            .module("Wallpaper", comment: "Title of the onboarding step that sets the desktop picture, when the profile sets no title.")
+        case .dock:
+            .module("Dock", comment: "Title of the onboarding step that sets up the Dock, when the profile sets no title. The Dock is the macOS app bar.")
+        case .defaultApps:
+            .module("Default apps", comment: "Title of the onboarding step that chooses which apps open links and files, when the profile sets no title.")
+        case .demoteUser:
+            .module("Standard account", comment: "Title of the onboarding step that turns the user's account into a standard account without administrator rights, when the profile sets no title.")
+        case .openNamed(let name):
+            .module("Open \(name)", comment: "Title of the onboarding step that opens an app or website, when the profile sets no title. The variable is the app's name or the website's address.")
+        case .openApp:
+            .module("Open app", comment: "Title of the onboarding step that opens an app whose name is not known, when the profile sets no title.")
+        case .openWebsite:
+            .module("Open website", comment: "Title of the onboarding step that opens a website, when the profile sets no title and the address has no host name.")
+        }
+    }
+
+    /// nil: the kind has no built-in subtitle.
+    static func defaultStepSubtitle(_ kind: StepKindText) -> LocalizedStringResource? {
+        switch kind {
+        case .message:
+            nil
+        case .wallpaper:
+            .module("Set the picture on your desktop.", comment: "Description of the wallpaper onboarding step, when the profile sets none.")
+        case .dock:
+            .module("Add the recommended apps to your Dock.", comment: "Description of the Dock onboarding step, when the profile sets none.")
+        case .defaultApps:
+            .module("Choose the apps that open your links and files.", comment: "Description of the default-apps onboarding step, when the profile sets none.")
+        case .demoteUser:
+            .module("Remove the administrator rights from your account.", comment: "Description of the onboarding step that turns the user's account into a standard account, when the profile sets none.")
+        case .openNamed(let name):
+            .module("Open \(name) and sign in.", comment: "Description of the onboarding step that opens an app or website, when the profile sets none. The variable is the app's name or the website's address.")
+        case .openApp:
+            .module("Open the app and sign in.", comment: "Description of the onboarding step that opens an app whose name is not known, when the profile sets none.")
+        case .openWebsite:
+            .module("Open the website and sign in.", comment: "Description of the onboarding step that opens a website without a host name, when the profile sets none.")
+        }
+    }
+}
+
+/// Which built-in text a step uses.
+enum StepKindText: Equatable {
+    case message
+    case wallpaper
+    case dock
+    case defaultApps
+    case demoteUser
+    /// An `open` step whose app name or website host is known.
+    case openNamed(String)
+    case openApp
+    case openWebsite
 }

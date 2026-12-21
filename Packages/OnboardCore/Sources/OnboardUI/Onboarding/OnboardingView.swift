@@ -149,6 +149,8 @@ private struct StepCard: View {
 
     private var isDone: Bool { step.status == .completed }
     private var isActive: Bool { step.id == model.selectedID }
+    /// The profile's text and icon, or the kind's built-in ones.
+    private var presentation: StepPresentation { StepPresentation(item: step.item) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -163,16 +165,16 @@ private struct StepCard: View {
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(.green)
                         } else {
-                            ItemIcon(spec: step.item.icon ?? .symbol("checklist"), size: 20)
+                            ItemIcon(spec: presentation.icon, size: 20)
                         }
                     }
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(step.item.title?.resolved() ?? step.id)
+                    Text(presentation.title)
                         .font(.headline)
                         .foregroundStyle(isDone ? .secondary : .primary)
                     // Full description only on the open card.
-                    if let subtitle = step.item.subtitle?.resolved() {
+                    if let subtitle = presentation.subtitle {
                         Text(subtitle)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
@@ -229,7 +231,7 @@ private struct StepCard: View {
             if !isActive { model.select(step.id) }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(step.item.title?.resolved() ?? step.id))
+        .accessibilityLabel(Text(presentation.title))
         // `verbatim:` keeps the empty string out of the String Catalog.
         .accessibilityValue(isDone ? Text(OnboardingStrings.completedSection) : Text(verbatim: ""))
         .accessibilityAddTraits(isActive ? [] : .isButton)

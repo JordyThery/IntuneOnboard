@@ -72,6 +72,12 @@
   `IntuneOnboardLogs-20261221-003641`. Before, the name had a colon between
   the hour and the minutes, which Finder shows as a slash and some file
   systems and archive tools reject.
+- An onboarding step or provisioning item without a `title` now shows a
+  built-in title in the user's language, such as "Wallpaper", "Dock" or
+  "App installation", instead of its `id`. Onboarding steps without a
+  `subtitle` or `icon` also get a built-in one, and an `open` step is named
+  after its app or website, for example "Open Company Portal". The built-in
+  titles and icons are listed in the configuration documentation.
 
 ### Changed
 

@@ -47,7 +47,7 @@ import Testing
         #expect(!noFailures.canRetry)
         let failed = ProvisioningDisplay(
             phase: .completedWithErrors,
-            rows: [.init(id: "a", title: "A", outcome: .failed, status: .failed)],
+            rows: [.init(id: "a", title: "A", kind: .script, outcome: .failed, status: .failed)],
             retriesExhausted: true
         )
         #expect(failed.canRetry)

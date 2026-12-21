@@ -72,7 +72,7 @@ import Testing
 
     private func running(timeout: Int) -> ProvisioningDisplay {
         ProvisioningDisplay(phase: .running, rows: [
-            .init(id: "office", title: "Office", outcome: .running, status: .installing, timeout: timeout),
+            .init(id: "office", title: "Office", kind: .installomator, outcome: .running, status: .installing, timeout: timeout),
         ])
     }
 

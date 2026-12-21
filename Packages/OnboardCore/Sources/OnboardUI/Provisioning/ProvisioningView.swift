@@ -206,12 +206,12 @@ public struct ProvisioningView: View {
 
     private func row(_ row: ProvisioningDisplay.Row) -> some View {
         HStack(spacing: 13) {
-            ItemIcon(spec: row.icon, size: 32)
+            ItemIcon(spec: row.displayIcon, size: 32)
                 .frame(width: 32, height: 32)
                 .opacity(row.outcome == .pending ? 0.55 : 1)
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(row.title)
+                Text(row.displayTitle)
                     .font(.body)
                     .fontWeight(row.outcome == .running ? .semibold : .regular)
                     .foregroundStyle(row.outcome == .pending ? .secondary : .primary)
@@ -238,7 +238,7 @@ public struct ProvisioningView: View {
         .padding(.horizontal, 22)
         .padding(.vertical, 9)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(row.title))
+        .accessibilityLabel(Text(row.displayTitle))
         .accessibilityValue(Text(ProvisioningStrings.label(for: row.status)))
     }
 
@@ -324,7 +324,7 @@ public struct ProvisioningView: View {
     private var caption: some View {
         if let current = display.currentRow, display.totalCount > 0 {
             Text(ProvisioningStrings.stepCaption(
-                item: current.title,
+                item: current.displayTitle,
                 step: min(display.completedCount + 1, display.totalCount),
                 total: display.totalCount
             ))
