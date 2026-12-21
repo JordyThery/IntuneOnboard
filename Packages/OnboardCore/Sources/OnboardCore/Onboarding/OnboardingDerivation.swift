@@ -121,7 +121,8 @@ public enum WallpaperLocation {
     )
 
     /// Local path for a source. Downloads are named by URL hash prefix and
-    /// file name, so names cannot collide.
+    /// file name, so names cannot collide. Root writes the file, so the
+    /// name keeps only letters, digits, '.', '_' and '-' from the URL.
     public static func destination(
         for source: OnboardingItem.Source,
         in directory: URL = sharedDirectory
@@ -132,8 +133,17 @@ public enum WallpaperLocation {
         case .remote(let url):
             let digest = SHA256.hash(data: Data(url.absoluteString.utf8))
             let prefix = digest.map { String(format: "%02x", $0) }.joined().prefix(8)
-            return directory.appending(path: "\(prefix)-\(url.lastPathComponent)")
+            return directory.appending(path: "\(prefix)-\(safeFileName(url.lastPathComponent))")
         }
+    }
+
+    /// Other characters become "_"; an empty or bare "/" name becomes
+    /// "wallpaper". Ordinary names are unchanged.
+    static func safeFileName(_ name: String) -> String {
+        guard name != "/", !name.isEmpty else { return "wallpaper" }
+        let allowed = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")
+        let safe = String(name.prefix(100).map { allowed.contains($0) ? $0 : "_" })
+        return safe
     }
 }
 

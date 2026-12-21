@@ -55,4 +55,26 @@ import Testing
         errors = ConfigValidator.validate(configuration, fileChecks: rootOwnedChecks)
         #expect(errors.isEmpty)
     }
+
+    /// A root-owned script in a folder others can write to could be
+    /// swapped by renaming, so every folder above it is checked too.
+    @Test func scriptFoldersMustBeRootOnly() {
+        let script = "/Library/Contoso/Scripts/setup.sh"
+        func checks(_ folder: String, owner: Int, permissions: Int) -> ConfigValidator.FileChecks {
+            ConfigValidator.FileChecks { path in
+                path == folder ? (ownerUID: owner, permissions: permissions) : (ownerUID: 0, permissions: 0o755)
+            }
+        }
+        #expect(ConfigValidator.insecureFolder(above: script, fileChecks: rootOwnedChecks) == nil)
+        #expect(ConfigValidator.insecureFolder(above: script, fileChecks: checks("/Library/Contoso", owner: 0, permissions: 0o777))
+                == "folder /Library/Contoso is group/world-writable")
+        #expect(ConfigValidator.insecureFolder(above: script, fileChecks: checks("/Library/Contoso/Scripts", owner: 501, permissions: 0o755))
+                == "folder /Library/Contoso/Scripts is not owned by root")
+
+        let configuration = Configuration(provisioning: .init(items: [
+            ProvisioningItem(id: "s", kind: .script(.init(source: .path(script)))),
+        ]))
+        let errors = ConfigValidator.validate(configuration, fileChecks: checks("/Library/Contoso", owner: 0, permissions: 0o775))
+        #expect(errors.contains { if case .scriptPathInsecure(_, let reason) = $0.kind { reason.contains("/Library/Contoso ") } else { false } })
+    }
 }

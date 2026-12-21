@@ -104,8 +104,13 @@ enum ScriptAction {
     /// descriptor that it is a regular file owned by `requiredOwner` and not
     /// writable by group or others, and returns its contents.
     ///
-    /// `requiredOwner` is overridable for tests.
-    static func verifiedContent(of path: String, requiredOwner: uid_t = 0) -> ContentOutcome {
+    /// Its folders are checked too (`ConfigValidator.insecureFolder`).
+    /// `requiredOwner` and `folderChecks` are overridable for tests.
+    static func verifiedContent(
+        of path: String,
+        requiredOwner: uid_t = 0,
+        folderChecks: ConfigValidator.FileChecks = .live
+    ) -> ContentOutcome {
         let fd = open(path, O_RDONLY | O_NOFOLLOW)
         guard fd >= 0 else {
             let reason = errno == ELOOP ? "symbolic links are not allowed" : "file does not exist"
@@ -125,6 +130,9 @@ enum ScriptAction {
         }
         guard info.st_mode & 0o022 == 0 else {
             return .failure("group/world-writable")
+        }
+        if let folder = ConfigValidator.insecureFolder(above: path, fileChecks: folderChecks) {
+            return .failure(folder)
         }
 
         do {

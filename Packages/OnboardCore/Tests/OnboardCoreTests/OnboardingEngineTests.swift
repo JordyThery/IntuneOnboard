@@ -160,6 +160,21 @@ private final class FakeActions: OnboardingActing, @unchecked Sendable {
         #expect(first.lastPathComponent.hasSuffix("-w.jpg"))
     }
 
+    /// Root writes the download, so its name keeps only safe characters
+    /// and always stays inside the wallpaper folder.
+    @Test func remoteFileNamesAreSafe() throws {
+        func name(_ url: String) throws -> URL {
+            WallpaperLocation.destination(for: .remote(try #require(URL(string: url))))
+        }
+        let encodedSlash = try name("https://a.example/images/..%2F..%2Fetc%2Fhosts")
+        #expect(encodedSlash.deletingLastPathComponent().path == WallpaperLocation.sharedDirectory.path)
+        #expect(!encodedSlash.lastPathComponent.contains("/"))
+        #expect(try name("https://a.example/").deletingLastPathComponent().path == WallpaperLocation.sharedDirectory.path)
+        #expect(try name("https://a.example/").lastPathComponent.hasSuffix("-wallpaper"))
+        #expect(try name("https://a.example/My%20Wallpaper.jpg").lastPathComponent.hasSuffix("-My_Wallpaper.jpg"))
+        #expect(try name("https://a.example/contoso-2026_v2.heic").lastPathComponent.hasSuffix("-contoso-2026_v2.heic"))
+    }
+
     @Test func openWithValidatePathIsMeasuredNotTakenOnTrust() async {
         let item = OnboardingItem(
             id: "o",

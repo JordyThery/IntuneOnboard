@@ -151,8 +151,15 @@ import Testing
         )
         defer { try? FileManager.default.removeItem(at: file) }
 
-        #expect(ScriptAction.verifiedContent(of: file.path, requiredOwner: getuid())
+        let rootFolders = ConfigValidator.FileChecks { _ in (ownerUID: 0, permissions: 0o755) }
+        #expect(ScriptAction.verifiedContent(of: file.path, requiredOwner: getuid(), folderChecks: rootFolders)
                 == .success(Data("echo hello".utf8)))
+        // The temporary folder belongs to the user, so the real check refuses it.
+        if case .failure(let reason) = ScriptAction.verifiedContent(of: file.path, requiredOwner: getuid()) {
+            #expect(reason.hasPrefix("folder ") && reason.hasSuffix("is not owned by root"))
+        } else {
+            Issue.record("a script in a user-owned folder must not verify")
+        }
         // Not owned by root.
         if case .failure(let reason) = ScriptAction.verifiedContent(of: file.path) {
             #expect(reason == "not owned by root")
@@ -161,7 +168,7 @@ import Testing
         }
         // Group-writable is rejected.
         try FileManager.default.setAttributes([.posixPermissions: 0o770], ofItemAtPath: file.path)
-        #expect(ScriptAction.verifiedContent(of: file.path, requiredOwner: getuid())
+        #expect(ScriptAction.verifiedContent(of: file.path, requiredOwner: getuid(), folderChecks: rootFolders)
                 == .failure("group/world-writable"))
     }
 
