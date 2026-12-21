@@ -121,12 +121,13 @@ public struct OnboardingView: View {
                 }
                 .keyboardShortcut(.defaultAction)
             } else {
-                // Enabled once the active step is done.
+                // Always available except while a step runs: it moves on,
+                // skips an optional step, or says a required one is required.
                 Button(OnboardingStrings.continueButton) {
                     model.advance()
                 }
                 .disabled(!model.canContinue)
-                .keyboardShortcut(model.canContinue ? .defaultAction : nil)
+                .keyboardShortcut(model.canContinue && model.selectedStepIsDone ? .defaultAction : nil)
             }
         }
         .controlSize(.large)
@@ -177,6 +178,15 @@ private struct StepCard: View {
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                             .lineLimit(isActive ? nil : 1)
+                    }
+                    if isActive, model.requiredNoticeStepID == step.id {
+                        Label {
+                            Text(OnboardingStrings.requiredStep)
+                        } icon: {
+                            Image(systemName: "exclamationmark.circle.fill")
+                        }
+                        .font(.subheadline)
+                        .foregroundStyle(.orange)
                     }
                     if isActive, step.record?.outcome == .failed, let message = step.record?.message {
                         // One localized sentence, so word order can vary.

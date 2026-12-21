@@ -17,6 +17,15 @@ actor DaemonCoordinator {
     private var configuration: Configuration?
     private var snapshot: ProgressSnapshot?
     private var uiSuppressed = false
+    /// The last result was a preflight failure, so Retry failed items runs
+    /// preflight and device naming again before the items.
+    private var lastRunFailedPreflight = false
+    /// `requireADE` excludes this Mac; Retry is refused.
+    private var lastRunIneligible = false
+    /// Preflight failed in this daemon start. The window over Setup
+    /// Assistant is still launched to show it, as before 1.4.0 (60), when
+    /// the phase stayed at preflight.
+    private var showsPreflightFailure = false
     private let store = StateStore()
 
     /// Built at init so logging works immediately, and rebuilt once the
@@ -72,6 +81,13 @@ actor DaemonCoordinator {
         await exitGate.settledExitCode()
     }
 
+    /// Holds the exit while an onboarding root operation (wallpaper
+    /// download, demotion) runs. On a finished Mac the daemon would
+    /// otherwise exit five seconds after the call started it.
+    func whileRootOperationRuns<T: Sendable>(_ work: @Sendable () async -> T) async -> T {
+        await exitGate.whileWorking(work)
+    }
+
     private func performRun() async -> Int32 {
         log("onboardd run starting")
 
@@ -122,6 +138,8 @@ actor DaemonCoordinator {
                 let ineligible = configuration.requireADE
                     ? !(await Preflight().isADEEnrolled())
                     : false
+                lastRunFailedPreflight = true
+                lastRunIneligible = ineligible
                 publish(state: .preflightFailed, ineligible: ineligible, retriesExhausted: true)
                 return (ineligible ? ExitCode.notADE : .networkPreflightFailed).rawValue
             }
@@ -160,26 +178,30 @@ actor DaemonCoordinator {
             return ExitCode.success.rawValue
         }
 
+        return await runFromPreflight(configuration: configuration)
+    }
+
+    /// Preflight, device naming and the items. Used by a daemon start and
+    /// by Retry failed items after a preflight failure.
+    private func runFromPreflight(configuration: Configuration) async -> Int32 {
         // 2. Preflight.
         phase = .preflight
+        showsPreflightFailure = false
         publish(state: .preflight)
         do {
             try await Preflight().run(configuration: configuration)
             recordPreflightOutcome(failed: false, configuration: configuration)
+            lastRunFailedPreflight = false
+            lastRunIneligible = false
         } catch let error as PreflightError {
             log("preflight failed: \(error.description)")
             recordPreflightOutcome(failed: true, configuration: configuration)
-            // An ineligible Mac must also skip onboarding.
-            publish(
-                state: .preflightFailed,
-                ineligible: error == .notADE,
-                retriesExhausted: preflightRetriesExhausted(configuration)
-            )
+            finishWithPreflightFailure(configuration: configuration, ineligible: error == .notADE)
             return error.exitCode.rawValue
         } catch {
             log("preflight failed: \(error.localizedDescription)")
             recordPreflightOutcome(failed: true, configuration: configuration)
-            publish(state: .preflightFailed, retriesExhausted: preflightRetriesExhausted(configuration))
+            finishWithPreflightFailure(configuration: configuration, ineligible: false)
             return ExitCode.completedWithErrors.rawValue
         }
 
@@ -200,6 +222,24 @@ actor DaemonCoordinator {
                 : "provisioning finished with failures: \(result.failedRequiredIDs.joined(separator: ", "))")
         }
         return result.exitCode.rawValue
+    }
+
+    /// A settled preflight failure: Retry failed items can start again
+    /// from preflight. An ineligible Mac must also skip onboarding.
+    private func finishWithPreflightFailure(configuration: Configuration, ineligible: Bool) {
+        phase = .finished(ProvisioningEngine.Result(
+            markerWritten: false,
+            failedRequiredIDs: [],
+            dryRun: configuration.dryRun
+        ))
+        lastRunFailedPreflight = true
+        lastRunIneligible = ineligible
+        showsPreflightFailure = true
+        publish(
+            state: .preflightFailed,
+            ineligible: ineligible,
+            retriesExhausted: preflightRetriesExhausted(configuration)
+        )
     }
 
     private func applyComputerName(configuration: Configuration) async {
@@ -290,6 +330,9 @@ actor DaemonCoordinator {
         if let session = changes.session {
             saveSetupAssistantSession(session)
         }
+        if changes.failureNotCounted {
+            log("preflight failed again less than \(Int(PreflightOutcomeRecording.minimumSpacing)) s after the last counted failure — not counted toward the limit of \(ProvisioningEngine.maxAutomaticAttempts)")
+        }
     }
 
     /// Whether the next daemon start would skip preflight. Never in a dry
@@ -322,7 +365,7 @@ actor DaemonCoordinator {
         if case .idle = phase { return false }
         // Checked separately: a completed Mac returns before `phase` changes.
         guard !isDeviceComplete() else { return false }
-        if case .finished = phase { return false }
+        if case .finished = phase { return showsPreflightFailure }
         return true
     }
 
@@ -337,7 +380,7 @@ actor DaemonCoordinator {
         guard !uiSuppressed else { return }
         uiSuppressed = true
         log("UI relaunch suppressed by the administrator escape hatch; provisioning continues")
-        recordSetupAssistantWindowClosed(logged: false)
+        saveWindowClosed()
     }
 
     /// Continue anyway over Setup Assistant: the user closed the window on
@@ -347,21 +390,61 @@ actor DaemonCoordinator {
         uiSuppressed = true
         let items = failedItemIDs.isEmpty ? "none (preflight)" : failedItemIDs.joined(separator: ", ")
         log("Continue anyway pressed over Setup Assistant — failed items: \(items); device marker withheld, the failure is shown again at the next login")
-        recordSetupAssistantWindowClosed(logged: false)
+        saveWindowClosed()
     }
 
-    /// The window over Setup Assistant closed, or is closing by itself.
-    /// Saved, so a later daemon start during Setup Assistant does not open
-    /// it again. Ignored outside Setup Assistant.
-    func recordSetupAssistantWindowClosed(logged: Bool = true) {
+    /// The longest the daemon waits for "closed" after "closing". The app
+    /// shows the result for five seconds.
+    private static let closingHoldLimit: Duration = .seconds(20)
+    /// Set while the daemon waits for the window to report "closed".
+    private var closingHold: UUID?
+
+    /// The window over Setup Assistant shows the result and closes by
+    /// itself in five seconds. Saved now, so a later daemon start during
+    /// Setup Assistant does not open it again. The daemon stays up until
+    /// the window reports that it has closed, or for at most 20 seconds,
+    /// so that report reaches this daemon and does not start a new one.
+    func recordSetupAssistantWindowClosing() async {
+        guard ConsoleUser.current()?.isSetupAssistant == true else { return }
+        saveWindowClosed()
+        guard closingHold == nil else { return }
+        log("the window over Setup Assistant shows the result and closes in 5 s; it is not shown again during Setup Assistant")
+        let hold = UUID()
+        closingHold = hold
+        await exitGate.beginWork()
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.closingHoldLimit)
+            await self?.releaseClosingHold(hold, timedOut: true)
+        }
+    }
+
+    /// The window over Setup Assistant has closed after showing the result.
+    func recordSetupAssistantWindowClosed() async {
+        guard ConsoleUser.current()?.isSetupAssistant == true else { return }
+        saveWindowClosed()
+        log("the window over Setup Assistant closed after showing the result")
+        if let hold = closingHold {
+            await releaseClosingHold(hold, timedOut: false)
+        }
+    }
+
+    private func releaseClosingHold(_ hold: UUID, timedOut: Bool) async {
+        guard closingHold == hold else { return }
+        closingHold = nil
+        if timedOut {
+            log("the window over Setup Assistant did not report that it closed within \(Int(Self.closingHoldLimit.components.seconds)) s")
+        }
+        await exitGate.endWorkKeepingExitCode()
+    }
+
+    /// Continue anyway, ⌃⌥⌘Q and the closing report: the window is not
+    /// launched again during this Setup Assistant. Ignored outside it.
+    private func saveWindowClosed() {
         guard ConsoleUser.current()?.isSetupAssistant == true else { return }
         var session = setupAssistantSession()
         guard session.windowClosedAt == nil else { return }
         session.windowClosedAt = .now
         saveSetupAssistantSession(session)
-        if logged {
-            log("the window over Setup Assistant closed after showing the result; it is not shown again during Setup Assistant")
-        }
     }
 
     func latestSnapshot() -> ProgressSnapshot? {
@@ -370,15 +453,31 @@ actor DaemonCoordinator {
     }
 
     /// Runs failed and unfinished items again, resetting both attempt limits.
+    /// After a preflight failure, starts again from preflight and device
+    /// naming, so a Mac that fails `requireADE` or the network check is
+    /// never provisioned by a retry.
     func requestRetry() async -> Bool {
         guard case .finished(let result) = phase, !result.markerWritten,
               let configuration else { return false }
-        log("retry requested over XPC")
+        if lastRunFailedPreflight {
+            guard !lastRunIneligible, !configuration.dryRun else { return false }
+        }
+        // Claimed before the first suspension: the actor is re-entrant, and
+        // a second request must not pass the guard above as well.
+        phase = .running
         recordPreflightOutcome(failed: false, configuration: configuration)
         await exitGate.beginWork()
-        let result2 = await runEngine(configuration: configuration, clearAttemptCounts: true)
-        phase = .finished(result2)
-        await exitGate.endWork(exitCode: result2.exitCode.rawValue)
+        let exitCode: Int32
+        if lastRunFailedPreflight {
+            log("retry requested over XPC — checking preflight again")
+            exitCode = await runFromPreflight(configuration: configuration)
+        } else {
+            log("retry requested over XPC")
+            let result2 = await runEngine(configuration: configuration, clearAttemptCounts: true)
+            phase = .finished(result2)
+            exitCode = result2.exitCode.rawValue
+        }
+        await exitGate.endWork(exitCode: exitCode)
         return true
     }
 

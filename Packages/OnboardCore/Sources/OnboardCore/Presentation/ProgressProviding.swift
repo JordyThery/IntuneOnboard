@@ -14,8 +14,11 @@ public protocol ProgressProviding: Sendable {
     /// Continue anyway over Setup Assistant; the daemon logs the failed items.
     func recordContinueAnyway(failedItemIDs: [String]) async
 
-    /// The window over Setup Assistant closes by itself; the daemon does not
-    /// launch it again.
+    /// The window over Setup Assistant shows the result and closes by
+    /// itself shortly; the daemon does not launch it again.
+    func recordSetupAssistantWindowClosing() async
+
+    /// That window has closed.
     func recordSetupAssistantWindowClosed() async
 }
 
@@ -25,6 +28,9 @@ public extension ProgressProviding {
 
     /// No-op for sources without a daemon.
     func recordContinueAnyway(failedItemIDs: [String]) async {}
+
+    /// No-op for sources without a daemon.
+    func recordSetupAssistantWindowClosing() async {}
 
     /// No-op for sources without a daemon.
     func recordSetupAssistantWindowClosed() async {}

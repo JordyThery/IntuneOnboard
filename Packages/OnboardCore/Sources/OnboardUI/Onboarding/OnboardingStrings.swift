@@ -47,6 +47,20 @@ enum OnboardingStrings {
     static var retry: LocalizedStringResource {
         .module("Try again", comment: "Button that re-runs a step that failed.")
     }
+    static var requiredStep: LocalizedStringResource {
+        .module("This step is required.", comment: "Shown on a step when the user presses Continue before finishing it; the step cannot be skipped.")
+    }
+    static var demoteButton: LocalizedStringResource {
+        .module("Remove administrator rights", comment: "Button that turns the user's account into a standard account, when the profile gives no label of its own.")
+    }
+
+    /// One sentence, so translations control word order.
+    static func waiting(for names: String, timeLeft: String) -> LocalizedStringResource {
+        .module(
+            "Waiting for \(names)… \(timeLeft)",
+            comment: "Shown while a step waits for apps that are still being installed. The first variable is a list of app names (already joined, for example \"Microsoft Edge and Teams\"); the second is the time left, for example 4:30."
+        )
+    }
 
     /// A single sentence, so translations control word order.
     static func failure(message: String) -> LocalizedStringResource {

@@ -48,7 +48,10 @@ enum ProvisioningStrings {
         .module("Done", comment: "Button that closes the provisioning card.")
     }
     static var continueAnyway: LocalizedStringResource {
-        .module("Continue anyway", comment: "Button that dismisses the card despite failures, when the profile allows it.")
+        .module("Continue anyway", comment: "Button that dismisses the card despite failures or a setup that has stopped making progress.")
+    }
+    static var takingLonger: LocalizedStringResource {
+        .module("Setup is taking longer than expected.", comment: "Shown over Setup Assistant when setup has made no progress for a long time, next to Continue anyway.")
     }
 
     static var aboutThisMac: LocalizedStringResource {

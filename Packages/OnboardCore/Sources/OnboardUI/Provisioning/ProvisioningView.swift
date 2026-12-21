@@ -296,8 +296,18 @@ public struct ProvisioningView: View {
                     .frame(maxWidth: .infinity)
             }
 
-            // Also while a retry round runs, so the button shows its progress.
-            if display.phase.isFinished || model.isRetryRoundActive,
+            if display.isStalled, presentation == .kiosk {
+                Text(ProvisioningStrings.takingLonger)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
+            }
+
+            // Also while a retry round runs, so the button shows its progress,
+            // and when the run has stalled over Setup Assistant.
+            if display.phase.isFinished || model.isRetryRoundActive || display.isStalled,
                showsRetry || (onDismiss != nil && canDismiss) {
                 buttons
             }
@@ -457,8 +467,8 @@ private func previewModel(elapsed: Double, retried: Bool = false) -> Provisionin
         deviceInfo: DeviceInfo(
             computerName: "MacBook Air",
             modelIdentifier: "Mac15,13",
-            serialNumber: "C304JQC4KM",
-            osVersion: "Version 26.6.2 (Build 25G83)"
+            serialNumber: "C02ABC123DEF",
+            osVersion: "Version 26.0 (Build 25A100)"
         )
     )
     model.start(pollInterval: .seconds(3600))

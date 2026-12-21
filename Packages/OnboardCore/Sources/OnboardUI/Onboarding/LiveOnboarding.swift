@@ -12,6 +12,7 @@ public enum LiveOnboarding {
         }
 
         let engine: OnboardingEngine
+        let waitBoard = OnboardingWaitBoard()
         if configuration.dryRun {
             // Dry run: real probes, simulated actions, and a temporary store,
             // so real user state is not changed.
@@ -22,13 +23,14 @@ public enum LiveOnboarding {
                 items: onboarding.items,
                 store: store,
                 probes: world.probes,
-                actions: DryRunOnboardingActions(world: world)
+                actions: DryRunOnboardingActions(world: world),
+                isDryRun: true
             )
         } else {
             engine = OnboardingEngine(
                 items: onboarding.items,
                 probes: probes(),
-                actions: OnboardingActionRunner(context: actionContext())
+                actions: OnboardingActionRunner(context: actionContext(waitBoard: waitBoard))
             )
         }
         return OnboardingViewModel(
@@ -38,7 +40,8 @@ public enum LiveOnboarding {
             accentHex: configuration.organization?.accentColor,
             headerLogo: configuration.organization?.logo,
             launchOnCompletion: onboarding.launchOnCompletion,
-            isDryRun: configuration.dryRun
+            isDryRun: configuration.dryRun,
+            waitBoard: waitBoard
         )
     }
 
@@ -149,7 +152,10 @@ public enum LiveOnboarding {
 
     // MARK: - Actions
 
-    static func actionContext(runner: any ProcessRunning = LiveProcessRunner()) -> OnboardingActionContext {
+    static func actionContext(
+        runner: any ProcessRunning = LiveProcessRunner(),
+        waitBoard: OnboardingWaitBoard = OnboardingWaitBoard()
+    ) -> OnboardingActionContext {
         OnboardingActionContext(
             runner: runner,
             desktopprPath: helperPath("desktoppr"),
@@ -164,7 +170,8 @@ public enum LiveOnboarding {
             },
             currentDockItems: {
                 currentDockApps()
-            }
+            },
+            waitBoard: waitBoard
         )
     }
 

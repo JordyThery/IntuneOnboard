@@ -37,7 +37,15 @@ step, and every required step has succeeded or was already complete. A step
 is gone through when it is done, kept as it is, not needed, or skipped: the
 user moved on to another step without finishing it. A required step cannot
 be skipped. Until the marker is written, the guide opens again at the next
-login, and finished steps do not run again.
+login, and finished steps do not run again. A step that was running when the
+app quit is offered again.
+
+**Continue.** On a finished step, Continue moves to the next step that is not
+done and not skipped. On an unfinished optional step, it skips the step and
+moves on. On an unfinished required step, it stays and says that the step is
+required. Continue never starts a step. Once the marker is written, Continue
+becomes Done, which closes the window; skipped steps can still be opened until
+then.
 
 ## Actions
 
@@ -46,7 +54,8 @@ is downloaded by the daemon, verified against `sha256` if set, and stored
 root-owned with mode 0644; a failed download fails the step. The file is then
 applied with desktoppr.
 
-**`dock`.** Waits up to `waitForItemsTimeout` for listed apps to be installed.
+**`dock`.** Waits up to `waitForItemsTimeout` for listed apps to be installed,
+showing the apps it waits for and the time left.
 `replace` removes all items first. Each item is added with dockutil; items not
 on the Mac, or already in the Dock, are skipped. The Dock restarts once, at
 the end. The step fails if any add fails, but all items are attempted.
@@ -61,4 +70,8 @@ launched app is shown above the backdrop.
 
 **`demoteUser`.** Run by the daemon. Excluded accounts and accounts that are
 not admins are skipped; otherwise the user is removed with
-`dseditgroup -o edit -d <user> -t user admin`. Place this step last.
+`dseditgroup -o edit -d <user> -t user admin`. Place this step last. In
+`automatic` mode it runs when the step opens; after a failure it shows
+**Try again**, and it runs by itself again at the next launch. In
+`interactive` mode the user starts it with a button. A demoted account loses
+Remote Login (SSH) when Remote Login is limited to administrators.

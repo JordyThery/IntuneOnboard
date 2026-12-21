@@ -309,13 +309,13 @@ import Testing
     @Test func deviceNameTemplateParsesAndRejectsTypos() throws {
         var root = Self.exampleRoot()
         var provisioning = root["provisioning"] as! [String: Any]
-        provisioning["deviceNameTemplate"] = "L9P-%serial:-6%"
+        provisioning["deviceNameTemplate"] = "CONTOSO-%serial:-6%"
         root["provisioning"] = provisioning
         let (configuration, errors) = ConfigParser.parse(root)
         #expect(errors.isEmpty, "\(errors)")
-        #expect(configuration?.provisioning?.deviceNameTemplate?.raw == "L9P-%serial:-6%")
+        #expect(configuration?.provisioning?.deviceNameTemplate?.raw == "CONTOSO-%serial:-6%")
 
-        provisioning["deviceNameTemplate"] = "L9P-%serail%"
+        provisioning["deviceNameTemplate"] = "CONTOSO-%serail%"
         root["provisioning"] = provisioning
         let (rejected, typoErrors) = ConfigParser.parse(root)
         #expect(rejected == nil)

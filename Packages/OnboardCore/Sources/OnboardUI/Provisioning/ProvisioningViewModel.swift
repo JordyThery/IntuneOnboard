@@ -26,12 +26,19 @@ public final class ProvisioningViewModel {
     private var configuration: Configuration?
     private var pollTask: Task<Void, Never>?
     private var pollInterval: Duration = .seconds(1)
+    /// The last snapshot read and when it last changed, for the watchdog.
+    private var lastSnapshot: ProgressSnapshot?
+    private var unchangedSince: Date = .now
+    private let now: @Sendable () -> Date
 
     public init(
         source: any ProgressProviding,
         loadConfiguration: @escaping @Sendable () -> Configuration? = { try? ConfigLoader.load() },
-        deviceInfo: DeviceInfo = .current()
+        deviceInfo: DeviceInfo = .current(),
+        now: @escaping @Sendable () -> Date = { .now }
     ) {
+        self.now = now
+        self.unchangedSince = now()
         self.source = source
         self.loadConfiguration = loadConfiguration
         self.deviceInfo = deviceInfo
@@ -81,15 +88,22 @@ public final class ProvisioningViewModel {
     /// the daemon, which logs them and stops relaunching the window.
     public func recordContinueAnyway() async {
         let failed = display.failedItemIDs
-        OnboardLog.app.notice("Continue anyway over Setup Assistant — failed items: \(failed.isEmpty ? "none (preflight)" : failed.joined(separator: ", "), privacy: .public)")
+        let none = display.isStalled ? "none (the run had stopped making progress)" : "none (preflight)"
+        OnboardLog.app.notice("Continue anyway over Setup Assistant — failed items: \(failed.isEmpty ? none : failed.joined(separator: ", "), privacy: .public)")
         await source.recordContinueAnyway(failedItemIDs: failed)
     }
 
-    /// The window over Setup Assistant is about to close by itself. Stops
-    /// polling, since a poll can start the daemon again, and tells the
-    /// daemon not to launch the window again during Setup Assistant.
+    /// The window over Setup Assistant shows the result and closes by
+    /// itself shortly. Stops polling, since a poll can start the daemon
+    /// again, and tells the daemon not to launch the window again during
+    /// Setup Assistant. The daemon stays up until `…Closed` arrives.
     public func recordSetupAssistantWindowClosing() async {
         stop()
+        await source.recordSetupAssistantWindowClosing()
+    }
+
+    /// The window has closed; the daemon logs it and may exit.
+    public func recordSetupAssistantWindowClosed() async {
         await source.recordSetupAssistantWindowClosed()
     }
 
@@ -118,7 +132,16 @@ public final class ProvisioningViewModel {
             configuration = loadConfiguration()
         }
         let snapshot = await source.currentSnapshot()
-        display = .make(configuration: configuration, snapshot: snapshot, deviceInfo: deviceInfo)
+        if snapshot != lastSnapshot {
+            lastSnapshot = snapshot
+            unchangedSince = now()
+        }
+        let made = ProvisioningDisplay.make(configuration: configuration, snapshot: snapshot, deviceInfo: deviceInfo)
+        let stalled = ProvisioningWatchdog.isStalled(made, unchangedSince: unchangedSince, now: now())
+        if stalled != display.isStalled, stalled {
+            OnboardLog.app.notice("no progress for \(Int(self.now().timeIntervalSince(self.unchangedSince))) s in \(made.phase.rawValue, privacy: .public) — offering Continue anyway")
+        }
+        display = made.stalled(stalled)
         // The round ends once the daemon will not retry by itself any more.
         if isRetryRoundActive, !isRetrying, display.isSettled {
             isRetryRoundActive = false

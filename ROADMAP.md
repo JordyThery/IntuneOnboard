@@ -32,6 +32,11 @@ Planned for the next release:
 Maybe later:
 
 - Waiting for apps Intune deploys itself.
+- Other onboarding steps while an optional step waits (an idea, not planned):
+  the waiting step keeps its countdown and an "Add now" button that goes
+  ahead with the apps already installed, the rest of the guide stays usable,
+  and the completion marker waits until that step ends. Required steps and
+  the demotion would still hold the guide.
 - A completion webhook.
 - A scriptable onboarding step, once it's clear whether it should run as root or
   as the signed-in user.

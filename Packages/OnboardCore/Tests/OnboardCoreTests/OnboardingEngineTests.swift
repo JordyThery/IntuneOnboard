@@ -565,7 +565,7 @@ private final class FakeActions: OnboardingActing, @unchecked Sendable {
         #expect(try store.loadUserState()?.skippedStepIDs == ["portal"])
 
         // Dock is done before moving on, so it is not skipped.
-        await model.perform(choice: .dock(.add))
+        await model.perform(stepID: "dock", choice: .dock(.add))
         model.select("portal")
         try await until { try store.loadUserState()?.completedAt != nil }
         #expect(try store.loadUserState()?.skippedStepIDs == ["portal"])

@@ -6,7 +6,8 @@ public actor OnboardServiceClient: ProgressProviding {
     private let machServiceName: String
     private let progressFileURL: URL
     private var connection: NSXPCConnection?
-    /// Logged once, not on every poll.
+    /// Logged once per app launch: the daemon exits and restarts between
+    /// automatic retries, so a per-outage line would repeat every round.
     private var loggedUnavailable = false
 
     public init(
@@ -22,7 +23,6 @@ public actor OnboardServiceClient: ProgressProviding {
     public func currentSnapshot() async -> ProgressSnapshot? {
         if let data = await withProxy({ service, reply in service.fetchProgress(reply: reply) }),
            let snapshot = OnboardServiceCoding.decode(data) {
-            loggedUnavailable = false
             return snapshot
         }
         if !loggedUnavailable {
@@ -56,23 +56,40 @@ public actor OnboardServiceClient: ProgressProviding {
     }
 
     /// Waits at most two seconds, like Continue anyway.
+    public func recordSetupAssistantWindowClosing() async {
+        let acknowledged = await withinTwoSeconds { service, reply in
+            service.recordSetupAssistantWindowClosing(reply: reply)
+        }
+        OnboardLog.app.notice("window closing reported to the daemon: \(acknowledged == true ? "acknowledged" : "no answer", privacy: .public)")
+    }
+
+    /// Waits at most two seconds, like Continue anyway.
     public func recordSetupAssistantWindowClosed() async {
         let acknowledged = await withinTwoSeconds { service, reply in
             service.recordSetupAssistantWindowClosed(reply: reply)
         }
-        OnboardLog.app.notice("window closing reported to the daemon: \(acknowledged == true ? "acknowledged" : "no answer", privacy: .public)")
+        OnboardLog.app.notice("window closed reported to the daemon: \(acknowledged == true ? "acknowledged" : "no answer", privacy: .public)")
     }
 
     /// A Bool call that gives up after two seconds; nil when it did.
     private func withinTwoSeconds(
         _ call: @escaping @Sendable (OnboardServiceProtocol, @escaping @Sendable (Bool?) -> Void) -> Void
     ) async -> Bool? {
-        await withTaskGroup(of: Bool?.self) { group in
+        await within(.seconds(2), call)
+    }
+
+    /// A call that gives up after `limit`; nil when it did or the daemon
+    /// could not be reached.
+    private func within<Value: Sendable>(
+        _ limit: Duration,
+        _ call: @escaping @Sendable (OnboardServiceProtocol, @escaping @Sendable (Value?) -> Void) -> Void
+    ) async -> Value? {
+        await withTaskGroup(of: Value?.self) { group in
             group.addTask {
                 await self.withProxy(call)
             }
             group.addTask {
-                try? await Task.sleep(for: .seconds(2))
+                try? await Task.sleep(for: limit)
                 return nil
             }
             let first = await group.next() ?? nil
@@ -94,12 +111,17 @@ public actor OnboardServiceClient: ProgressProviding {
         public var errorDescription: String? { message }
     }
 
+    /// Longest wait for the daemon's wallpaper download and for a demotion.
+    /// A step never shows its spinner for longer.
+    public static let wallpaperTimeLimit: Duration = .seconds(120)
+    public static let demotionTimeLimit: Duration = .seconds(30)
+
     public func fetchWallpaper(itemID: String, sourceIndex: Int) async throws -> String {
-        let reply = RootOperationReply.decode(await withProxy { service, replyHandler in
+        let reply = RootOperationReply.decode(await within(Self.wallpaperTimeLimit) { service, replyHandler in
             service.fetchWallpaper(itemID: itemID, sourceIndex: sourceIndex, reply: replyHandler)
         })
         guard let reply else {
-            throw RootOperationError(message: "the onboarding service is not reachable")
+            throw RootOperationError(message: "the onboarding service is not reachable or did not answer in time")
         }
         guard reply.ok, let path = reply.value else {
             throw RootOperationError(message: reply.message ?? "download failed")
@@ -108,11 +130,11 @@ public actor OnboardServiceClient: ProgressProviding {
     }
 
     public func demoteConsoleUser(itemID: String) async throws -> Bool {
-        let reply = RootOperationReply.decode(await withProxy { service, replyHandler in
+        let reply = RootOperationReply.decode(await within(Self.demotionTimeLimit) { service, replyHandler in
             service.demoteConsoleUser(itemID: itemID, reply: replyHandler)
         })
         guard let reply else {
-            throw RootOperationError(message: "the onboarding service is not reachable")
+            throw RootOperationError(message: "the onboarding service is not reachable or did not answer in time")
         }
         guard reply.ok else {
             throw RootOperationError(message: reply.message ?? "demotion failed")

@@ -3,7 +3,7 @@ import Testing
 @testable import OnboardCore
 
 @Suite struct NameTemplateTests {
-    private func render(_ template: String, serial: String? = "C304JQC4KM") throws -> String? {
+    private func render(_ template: String, serial: String? = "C02ABC123DEF") throws -> String? {
         try NameTemplate.parse(template).render { token in
             switch token {
             case .serial: serial
@@ -15,20 +15,20 @@ import Testing
     }
 
     @Test func literalAndTokenSegmentsRender() throws {
-        #expect(try render("L9P-%serial%") == "L9P-C304JQC4KM")
-        #expect(try render("%model-short%-%serial:-4%") == "MacBook-C4KM")
+        #expect(try render("CONTOSO-%serial%") == "CONTOSO-C02ABC123DEF")
+        #expect(try render("%model-short%-%serial:-4%") == "MacBook-3DEF")
         #expect(try render("plain name") == "plain name")
     }
 
     @Test func modifiersTakeFirstLastAndCenter() throws {
-        #expect(try render("%serial:4%") == "C304")
-        #expect(try render("%serial:-4%") == "C4KM")
-        // 10 characters, middle 6: drop 2 from each side.
-        #expect(try render("%serial:=6%") == "04JQC4")
+        #expect(try render("%serial:4%") == "C02A")
+        #expect(try render("%serial:-4%") == "3DEF")
+        // 12 characters, middle 6: drop 3 from each side.
+        #expect(try render("%serial:=6%") == "ABC123")
         // An odd surplus is taken from the end.
         #expect(try render("%serial:=6%", serial: "ABCDEFGHIJK") == "CDEFGH")
         // A modifier longer than the value keeps the whole value.
-        #expect(try render("%serial:99%") == "C304JQC4KM")
+        #expect(try render("%serial:99%") == "C02ABC123DEF")
     }
 
     @Test func doublePercentEscapes() throws {
@@ -37,7 +37,7 @@ import Testing
 
     @Test func malformedTemplatesAreParseErrors() {
         #expect(throws: NameTemplate.ParseError.unknownToken("serail")) {
-            try NameTemplate.parse("L9P-%serail%")
+            try NameTemplate.parse("CONTOSO-%serail%")
         }
         #expect(throws: NameTemplate.ParseError.unterminatedToken) {
             try NameTemplate.parse("50% off")
@@ -54,14 +54,14 @@ import Testing
     }
 
     @Test func missingValueRendersNothingRatherThanAPartialName() throws {
-        #expect(try render("L9P-%serial%", serial: nil) == nil)
-        #expect(try render("L9P-%serial%", serial: "") == nil)
+        #expect(try render("CONTOSO-%serial%", serial: nil) == nil)
+        #expect(try render("CONTOSO-%serial%", serial: "") == nil)
     }
 
     @Test func localHostNameIsBonjourSafe() {
         // Apostrophes are dropped, as macOS does.
         #expect(NameTemplate.localHostName(from: "Jordy's MacBook Air") == "Jordys-MacBook-Air")
-        #expect(NameTemplate.localHostName(from: "L9P_C304 JQC4KM") == "L9P-C304-JQC4KM")
+        #expect(NameTemplate.localHostName(from: "CONTOSO_C02A BC123DEF") == "CONTOSO-C02A-BC123DEF")
         #expect(NameTemplate.localHostName(from: "--weird--") == "weird")
         #expect(NameTemplate.localHostName(from: "···") == nil)
         // Truncating at 63 leaves no trailing hyphen.
@@ -71,7 +71,7 @@ import Testing
 }
 
 @Suite struct DeviceNamerTests {
-    private func namer(runner: FakeProcessRunner, serial: String? = "C304JQC4KM") -> DeviceNamer {
+    private func namer(runner: FakeProcessRunner, serial: String? = "C02ABC123DEF") -> DeviceNamer {
         DeviceNamer(runner: runner) { token in
             token == .serial ? serial : "unused"
         }
@@ -79,30 +79,30 @@ import Testing
 
     @Test func setsAllThreeNamesThroughScutil() async throws {
         let runner = FakeProcessRunner()
-        let template = try NameTemplate.parse("L9P %serial:-4%")
+        let template = try NameTemplate.parse("CONTOSO %serial:-4%")
         let outcome = await namer(runner: runner).apply(template: template, dryRun: false)
 
-        #expect(outcome == .named(computerName: "L9P C4KM", localHostName: "L9P-C4KM"))
+        #expect(outcome == .named(computerName: "CONTOSO 3DEF", localHostName: "CONTOSO-3DEF"))
         #expect(runner.invocations.map(\.arguments) == [
-            ["--set", "ComputerName", "L9P C4KM"],
-            ["--set", "LocalHostName", "L9P-C4KM"],
-            ["--set", "HostName", "L9P-C4KM"],
+            ["--set", "ComputerName", "CONTOSO 3DEF"],
+            ["--set", "LocalHostName", "CONTOSO-3DEF"],
+            ["--set", "HostName", "CONTOSO-3DEF"],
         ])
         #expect(runner.invocations.allSatisfy { $0.executable == "/usr/sbin/scutil" })
     }
 
     @Test func dryRunRendersButNeverTouchesScutil() async throws {
         let runner = FakeProcessRunner()
-        let template = try NameTemplate.parse("L9P-%serial%")
+        let template = try NameTemplate.parse("CONTOSO-%serial%")
         let outcome = await namer(runner: runner).apply(template: template, dryRun: true)
 
-        #expect(outcome == .dryRun(computerName: "L9P-C304JQC4KM"))
+        #expect(outcome == .dryRun(computerName: "CONTOSO-C02ABC123DEF"))
         #expect(runner.invocations.isEmpty)
     }
 
     @Test func missingValueNamesNothing() async throws {
         let runner = FakeProcessRunner()
-        let template = try NameTemplate.parse("L9P-%serial%")
+        let template = try NameTemplate.parse("CONTOSO-%serial%")
         let outcome = await namer(runner: runner, serial: nil).apply(template: template, dryRun: false)
 
         #expect(outcome == .valueUnavailable)

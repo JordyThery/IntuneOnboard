@@ -9,16 +9,22 @@ struct OnboardingStepBody: View {
     let model: OnboardingViewModel
 
     var body: some View {
-        if model.isWorking {
+        if model.workingStepID == step.id {
             HStack(spacing: 10) {
                 ProgressView()
                     .controlSize(.small)
-                Text(OnboardingStrings.working)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                if let waiting = model.waiting {
+                    WaitingLabel(waiting: waiting)
+                } else {
+                    Text(OnboardingStrings.working)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
             }
         } else {
             interaction
+                // Another step is running; one action at a time.
+                .disabled(model.isWorking)
         }
     }
 
@@ -41,6 +47,24 @@ struct OnboardingStepBody: View {
     }
 }
 
+/// "Waiting for Microsoft Edge… 4:30", counting down each second.
+private struct WaitingLabel: View {
+    let waiting: OnboardingWait
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            Text(OnboardingStrings.waiting(
+                for: waiting.missing.formatted(.list(type: .and)),
+                timeLeft: Duration.seconds(waiting.secondsLeft(at: context.date))
+                    .formatted(.time(pattern: .minuteSecond))
+            ))
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
+        }
+    }
+}
+
 // MARK: - message
 
 /// Nothing to show; the card displays the message.
@@ -53,7 +77,7 @@ private struct MessageStep: View {
             .frame(width: 0, height: 0)
             .task(id: step.id) {
                 if step.status == .suggested {
-                    await model.perform()
+                    await model.perform(stepID: step.id)
                 }
             }
     }
@@ -74,7 +98,7 @@ private struct WallpaperGrid: View {
             LazyVGrid(columns: columns, spacing: 14) {
                 ForEach(Array(spec.sources.enumerated()), id: \.offset) { index, source in
                     Button {
-                        Task { await model.perform(choice: .wallpaper(sourceIndex: index)) }
+                        Task { await model.perform(stepID: step.id, choice: .wallpaper(sourceIndex: index)) }
                     } label: {
                         WallpaperThumbnail(source: source)
                     }
@@ -84,7 +108,7 @@ private struct WallpaperGrid: View {
 
             if spec.allowKeepExisting {
                 Button(OnboardingStrings.keepCurrent) {
-                    Task { await model.perform(choice: .keepCurrent) }
+                    Task { await model.perform(stepID: step.id, choice: .keepCurrent) }
                 }
                 .buttonStyle(.link)
             }
@@ -187,7 +211,7 @@ private struct DockChoice: View {
                 }
 
                 Button {
-                    Task { await model.perform(choice: .dock(chosen)) }
+                    Task { await model.perform(stepID: step.id, choice: .dock(chosen)) }
                 } label: {
                     Text(OnboardingStrings.dockStrategyLabel(chosen))
                 }
@@ -368,7 +392,7 @@ private struct DefaultAppsChoice: View {
             HStack(spacing: 14) {
                 Button {
                     Task {
-                        await model.perform(choice: picksAreAllCurrent ? .keepCurrent : .defaultApps(picks))
+                        await model.perform(stepID: step.id, choice: picksAreAllCurrent ? .keepCurrent : .defaultApps(picks))
                     }
                 } label: {
                     buttonLabel(for: step, fallback: OnboardingStrings.confirm)
@@ -378,7 +402,7 @@ private struct DefaultAppsChoice: View {
 
                 if spec.allowKeepExisting, step.status != .completed {
                     Button(OnboardingStrings.keepCurrent) {
-                        Task { await model.perform(choice: .keepCurrent) }
+                        Task { await model.perform(stepID: step.id, choice: .keepCurrent) }
                     }
                     .buttonStyle(.link)
                 }
@@ -438,7 +462,7 @@ private struct OpenStep: View {
     var body: some View {
         // For `manual`, opening the target completes the step.
         Button {
-            Task { await model.perform() }
+            Task { await model.perform(stepID: step.id) }
         } label: {
             buttonLabel(for: step, fallback: OnboardingStrings.openButtonFallback)
         }
@@ -448,18 +472,36 @@ private struct OpenStep: View {
 
 // MARK: - demoteUser
 
-/// Runs automatically when active; the card shows the result.
+/// In automatic mode, runs when the card opens; the card shows the result.
+/// After a failure it offers Try again, and in interactive mode a button
+/// starts it. Without these, a failed or interactive demotion could never
+/// run again and the user would stay an administrator.
 private struct DemoteStep: View {
     let step: StepState
     let model: OnboardingViewModel
 
     var body: some View {
-        Color.clear
-            .frame(width: 0, height: 0)
-            .task(id: step.id) {
-                if step.status == .suggested, step.item.mode == .automatic, step.record?.outcome != .failed {
-                    await model.perform()
+        Group {
+            if step.status == .suggested, !model.runsAutomatically(step) {
+                Button {
+                    Task { await model.perform(stepID: step.id) }
+                } label: {
+                    if model.hasFailedThisSession(step.id) || step.record?.outcome == .failed {
+                        Text(OnboardingStrings.retry)
+                    } else {
+                        buttonLabel(for: step, fallback: OnboardingStrings.demoteButton)
+                    }
                 }
+                .buttonStyle(.borderedProminent)
+            } else {
+                Color.clear
+                    .frame(width: 0, height: 0)
             }
+        }
+        .task(id: step.id) {
+            if model.runsAutomatically(step) {
+                await model.perform(stepID: step.id)
+            }
+        }
     }
 }

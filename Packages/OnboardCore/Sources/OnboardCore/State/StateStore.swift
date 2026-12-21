@@ -10,6 +10,9 @@ public struct DeviceState: Codable, Equatable, Sendable {
     /// Consecutive preflight failures; reset when preflight passes. Limited
     /// like item attempts.
     public var preflightFailures: Int
+    /// When the last counted preflight failure happened. A failure less than
+    /// `PreflightOutcomeRecording.minimumSpacing` later is not counted.
+    public var lastPreflightFailureAt: Date?
     /// Marked finished by `existingMacs` without running provisioning.
     public var skippedAsExisting: Bool
     /// When `reset --device` cleared this state. Its presence keeps
@@ -23,7 +26,8 @@ public struct DeviceState: Codable, Equatable, Sendable {
         lastRunAt: Date? = nil,
         preflightFailures: Int = 0,
         skippedAsExisting: Bool = false,
-        resetAt: Date? = nil
+        resetAt: Date? = nil,
+        lastPreflightFailureAt: Date? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.items = items
@@ -32,6 +36,7 @@ public struct DeviceState: Codable, Equatable, Sendable {
         self.preflightFailures = preflightFailures
         self.skippedAsExisting = skippedAsExisting
         self.resetAt = resetAt
+        self.lastPreflightFailureAt = lastPreflightFailureAt
     }
 
     /// Tolerates keys missing from older files, so the completion marker
@@ -45,6 +50,7 @@ public struct DeviceState: Codable, Equatable, Sendable {
         preflightFailures = try container.decodeIfPresent(Int.self, forKey: .preflightFailures) ?? 0
         skippedAsExisting = try container.decodeIfPresent(Bool.self, forKey: .skippedAsExisting) ?? false
         resetAt = try container.decodeIfPresent(Date.self, forKey: .resetAt)
+        lastPreflightFailureAt = try container.decodeIfPresent(Date.self, forKey: .lastPreflightFailureAt)
     }
 }
 

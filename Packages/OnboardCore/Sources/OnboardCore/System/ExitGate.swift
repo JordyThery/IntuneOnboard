@@ -41,6 +41,20 @@ public actor ExitGate {
         inFlight = max(0, inFlight - 1)
     }
 
+    /// Work that keeps the process alive but has no say in the exit code,
+    /// such as an onboarding wallpaper download or demotion.
+    public func endWorkKeepingExitCode() {
+        inFlight = max(0, inFlight - 1)
+    }
+
+    /// Runs `work` while holding the exit, keeping the exit code as it is.
+    public func whileWorking<T: Sendable>(_ work: @Sendable () async -> T) async -> T {
+        beginWork()
+        let result = await work()
+        endWorkKeepingExitCode()
+        return result
+    }
+
     /// The exit code, after a full grace period with no work running.
     public func settledExitCode() async -> Int32 {
         while true {

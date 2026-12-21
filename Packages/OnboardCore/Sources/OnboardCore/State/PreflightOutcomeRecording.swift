@@ -7,16 +7,32 @@ import Foundation
 /// count toward a real run's limit, nor keep `existingMacs` from applying.
 /// Over Setup Assistant it records its first failure in the session, so a
 /// daemon restart reports that failure instead of running preflight again.
+///
+/// Failures are counted at least `minimumSpacing` apart. The window polls
+/// every second and launchd restarts the daemon about every ten seconds,
+/// so without spacing all three attempts could be used up in half a minute,
+/// for example right after a restart, before the network is up.
 public enum PreflightOutcomeRecording {
+    /// The shortest time between two counted failures.
+    public static let minimumSpacing: TimeInterval = 30
+
     public struct Changes: Equatable, Sendable {
         /// The device state to save; nil leaves `device.json` alone.
         public var deviceState: DeviceState?
         /// The session to save; nil leaves it alone.
         public var session: SetupAssistantSession?
+        /// A failure within `minimumSpacing` of the last counted one: it
+        /// does not count toward the limit.
+        public var failureNotCounted: Bool
 
-        public init(deviceState: DeviceState? = nil, session: SetupAssistantSession? = nil) {
+        public init(
+            deviceState: DeviceState? = nil,
+            session: SetupAssistantSession? = nil,
+            failureNotCounted: Bool = false
+        ) {
             self.deviceState = deviceState
             self.session = session
+            self.failureNotCounted = failureNotCounted
         }
     }
 
@@ -37,9 +53,18 @@ public enum PreflightOutcomeRecording {
             return Changes(session: updated)
         }
         var state = deviceState ?? DeviceState()
-        let count = failed ? state.preflightFailures + 1 : 0
-        guard count != state.preflightFailures else { return Changes() }
-        state.preflightFailures = count
+        guard failed else {
+            guard state.preflightFailures != 0 || state.lastPreflightFailureAt != nil else { return Changes() }
+            state.preflightFailures = 0
+            state.lastPreflightFailureAt = nil
+            return Changes(deviceState: state)
+        }
+        if state.preflightFailures > 0, let last = state.lastPreflightFailureAt,
+           now.timeIntervalSince(last) < minimumSpacing {
+            return Changes(failureNotCounted: true)
+        }
+        state.preflightFailures += 1
+        state.lastPreflightFailureAt = now
         return Changes(deviceState: state)
     }
 }

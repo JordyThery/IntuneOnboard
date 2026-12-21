@@ -39,11 +39,59 @@
   `existingMacs.skip` is on and the Mac was set up more than
   `setupOlderThanHours` ago. Until the run starts, `status` reports
   `provisioning: not started`.
+- A Mac whose preflight failed three times can be retried: **Retry failed
+  items** is now offered after preflight failures too, over Setup Assistant
+  next to **Continue anyway** and at login. A retry checks preflight and
+  sets the device name again before running the items. Before, such a Mac
+  was never provisioned until an administrator ran `reset --device`.
+- Preflight failures less than 30 seconds apart count as one attempt, so a
+  network that is still coming up after a restart no longer uses up all
+  three attempts within half a minute.
+- A `demoteUser` step that failed, or that uses `mode: interactive`, can now
+  run: the step shows **Try again** after a failure, and a button in
+  interactive mode. A failed automatic demotion is also tried again at the
+  next launch. Before, the user could stay an administrator.
+- A wallpaper download or a demotion is no longer cut off when the service
+  stops five seconds after starting. Both now have a time limit, so a step
+  can no longer show its spinner forever.
+- Setup could stop indefinitely when a helper program finished very
+  quickly. This affected provisioning items as well as onboarding steps.
+- In the onboarding guide, Continue on a required step that is not done
+  stays on that step and says that it is required, instead of moving to a
+  skipped step. Continue never starts a step. Reported by
+  [@peterwreiber](https://github.com/peterwreiber).
+- The guide's window closes when the guide is complete: Continue becomes
+  **Done** as soon as the completion marker is written, also while skipped
+  steps are still listed. Before, the window stayed open. Reported by
+  [@peterwreiber](https://github.com/peterwreiber).
+- A step that was running when the app quit is offered again at the next
+  launch instead of staying "running", and a skipped step that later runs is
+  no longer listed as skipped. Reported by
+  [@peterwreiber](https://github.com/peterwreiber).
 
 ### Changed
 
 - `reset --device` and `reset --user` now record the reset, with the time, in
   `onboard.log`, so a provisioning run that follows a reset shows its cause.
+- Continue in the onboarding guide now also works on an unfinished optional
+  step: it skips the step and moves on, as selecting another step already
+  did.
+- A Dock step that waits for apps (`waitForItemsTimeout`) shows which apps it
+  waits for and the time left, for example "Waiting for Microsoft Edge…
+  4:30". Only the step that is running shows a spinner. Reported by
+  [@peterwreiber](https://github.com/peterwreiber).
+- If setup over Setup Assistant makes no progress for longer than the
+  running item's `timeout` plus two minutes, the window says that setup is
+  taking longer than expected and offers **Continue anyway**.
+- `onboard.log` records when the window over Setup Assistant actually
+  closes, logs "daemon not answering" once per launch instead of at every
+  retry, and marks the completion line of a dry run "(dry run, not saved)".
+  An `open` step that has opened its app is logged as waiting for the user,
+  and is stored as done once its `validatePath` exists. Reported by
+  [@peterwreiber](https://github.com/peterwreiber).
+- The documentation notes that a demoted account loses Remote Login (SSH)
+  when Remote Login is limited to administrators. Reported by
+  [@peterwreiber](https://github.com/peterwreiber).
 
 ## 1.3.0 — 2026-12-08
 

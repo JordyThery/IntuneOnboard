@@ -11,6 +11,52 @@ public protocol OnboardingRootServicing: Sendable {
     func demoteConsoleUser(itemID: String) async throws -> Bool
 }
 
+/// A step waiting for apps that provisioning is still installing (the Dock's
+/// `waitForItemsTimeout`).
+public struct OnboardingWait: Equatable, Sendable {
+    /// Names of the apps not installed yet, in configuration order.
+    public let missing: [String]
+    /// When the step stops waiting and goes ahead without them.
+    public let deadline: Date
+
+    public init(missing: [String], deadline: Date) {
+        self.missing = missing
+        self.deadline = deadline
+    }
+
+    /// A readable name for a Dock item: the app's name for a path, the
+    /// bundle id for a `bundleid:` entry (an app that is not installed has
+    /// no name to look up).
+    public static func displayName(for item: String) -> String {
+        if item.hasPrefix("bundleid:") {
+            return String(item.dropFirst("bundleid:".count))
+        }
+        let name = URL(filePath: item).lastPathComponent
+        return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
+    }
+
+    /// Whole seconds left, never negative.
+    public func secondsLeft(at now: Date = .now) -> Int {
+        max(0, Int(deadline.timeIntervalSince(now).rounded(.up)))
+    }
+}
+
+/// Where a waiting step reports what it waits for; the view model reads it.
+public final class OnboardingWaitBoard: @unchecked Sendable {
+    private let lock = NSLock()
+    private var current: OnboardingWait?
+
+    public init() {}
+
+    public var wait: OnboardingWait? {
+        lock.withLock { current }
+    }
+
+    public func report(_ wait: OnboardingWait?) {
+        lock.withLock { current = wait }
+    }
+}
+
 /// Dependencies for onboarding actions; injectable for tests.
 public struct OnboardingActionContext: Sendable {
     public var runner: any ProcessRunning
@@ -27,6 +73,9 @@ public struct OnboardingActionContext: Sendable {
     /// App paths in the user's Dock; items already present are not added again.
     public var currentDockItems: @Sendable () async -> [String]
     public var sleep: @Sendable (Duration) async -> Void
+    /// Receives what a step is waiting for, and nil when it stops waiting.
+    public var waitBoard: OnboardingWaitBoard
+    public var now: @Sendable () -> Date
 
     public init(
         runner: any ProcessRunning = LiveProcessRunner(),
@@ -38,7 +87,9 @@ public struct OnboardingActionContext: Sendable {
         applicationPath: @escaping @Sendable (String) -> String? = { _ in nil },
         openTarget: @escaping @Sendable (OnboardingItem.OpenTarget) async -> Bool,
         currentDockItems: @escaping @Sendable () async -> [String] = { [] },
-        sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }
+        sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
+        waitBoard: OnboardingWaitBoard = OnboardingWaitBoard(),
+        now: @escaping @Sendable () -> Date = { .now }
     ) {
         self.runner = runner
         self.desktopprPath = desktopprPath
@@ -50,6 +101,8 @@ public struct OnboardingActionContext: Sendable {
         self.openTarget = openTarget
         self.currentDockItems = currentDockItems
         self.sleep = sleep
+        self.waitBoard = waitBoard
+        self.now = now
     }
 }
 
@@ -156,10 +209,17 @@ public struct OnboardingActionRunner: OnboardingActing {
 
         // Wait for listed apps that provisioning is still installing.
         if spec.waitForItemsTimeout > 0 {
-            let deadline = Date.now.addingTimeInterval(TimeInterval(spec.waitForItemsTimeout))
-            while Date.now < deadline, !spec.items.allSatisfy(itemPresent) {
+            let deadline = context.now().addingTimeInterval(TimeInterval(spec.waitForItemsTimeout))
+            while context.now() < deadline {
+                let missing = spec.items.filter { !itemPresent($0) }
+                guard !missing.isEmpty else { break }
+                context.waitBoard.report(OnboardingWait(
+                    missing: missing.map(OnboardingWait.displayName(for:)),
+                    deadline: deadline
+                ))
                 await context.sleep(.seconds(2))
             }
+            context.waitBoard.report(nil)
         }
 
         var problems: [String] = []

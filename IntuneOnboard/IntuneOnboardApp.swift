@@ -44,6 +44,12 @@ struct IntuneOnboardApp: App {
     }
 }
 
+/// The kiosk window's automatic close has started; it runs once.
+@MainActor
+private enum KioskClosing {
+    static var hasStarted = false
+}
+
 /// Chooses the view for the launch mode and owns its view models.
 struct RootView: View {
     private let arguments: LaunchArguments
@@ -228,7 +234,16 @@ struct RootView: View {
                 Task { @MainActor in
                     // A dry run opens nothing.
                     if let target = onboarding.launchOnCompletion, !onboarding.isDryRun {
-                        _ = await LiveOnboarding.open(target)
+                        // Waits at most five seconds: the window must close
+                        // even if the app being opened never reports back.
+                        let opened = OSAllocatedUnfairLock(initialState: false)
+                        Task { @MainActor in
+                            _ = await LiveOnboarding.open(target)
+                            opened.withLock { $0 = true }
+                        }
+                        for _ in 0..<50 where !opened.withLock({ $0 }) {
+                            try? await Task.sleep(for: .milliseconds(100))
+                        }
                     }
                     AppTermination.requestExit(reason: "onboarding finished by the user")
                 }
@@ -313,11 +328,22 @@ struct RootView: View {
         // Other failures offer Continue anyway once retries are used up.
         guard model.display.setupAssistantOutcome == .closesAutomatically else { return }
 
-        Task {
+        // Once: the outcome can be published again while the window waits.
+        guard !KioskClosing.hasStarted else { return }
+        KioskClosing.hasStarted = true
+
+        Task { @MainActor in
             // Reported now, while the daemon is still up to read it: a later
             // XPC call would start a new daemon, and with it a new window.
+            // The daemon then stays up until "closed" below.
             await model.recordSetupAssistantWindowClosing()
+            WindowPresenter.bringCardToFront()
+            WindowPresenter.logCardVisibility("result shown, closing in 5 s")
+            let watcher = WindowPresenter.watchCardVisibility()
             try? await Task.sleep(for: .seconds(5))
+            watcher.stop()
+            WindowPresenter.logCardVisibility("closing now")
+            await model.recordSetupAssistantWindowClosed()
             let dryRun = model.display.dryRun ? " (dry run)" : ""
             AppTermination.requestExit(reason: "provisioning \(phase.rawValue)\(dryRun)")
         }

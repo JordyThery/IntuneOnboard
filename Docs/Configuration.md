@@ -165,8 +165,12 @@ appended.
 - A failed item is tried at most three times in total: the first attempt and
   two automatic retries. After that it is retried only when a user presses
   **Retry failed items**, which starts a new round of three. Preflight
-  failures follow the same limit. At login the button is disabled, and shows
-  which attempt is running, until the round has finished.
+  failures follow the same limit; failures less than 30 seconds apart count
+  as one, so a network that is still coming up does not use up the attempts.
+  After a preflight failure, **Retry failed items** runs preflight and the
+  device name again before the items. It is not offered when `requireADE`
+  excludes the Mac. At login the button is disabled, and shows which attempt
+  is running, until the round has finished.
 - During Setup Assistant the window shows the failure and `supportText`, and
   never keeps Setup Assistant from going on:
   - With `allowContinueOnError` it closes after five seconds.
@@ -179,6 +183,10 @@ appended.
     logs in.
   - Once the window has closed, it is not shown again during Setup
     Assistant.
+  - If setup makes no progress for longer than the running item's
+    `timeout` plus two minutes (twelve minutes before the first item), the
+    window says that setup is taking longer than expected and offers
+    **Continue anyway**.
 - At the next login the failure is shown before onboarding, with **Retry
   failed items** and **Continue anyway**. **Continue anyway** requires
   `allowContinueOnError` unless onboarding is configured. Dismissing the
@@ -343,6 +351,9 @@ Removes the signed-in user from the admin group.
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `exclude` | [string] | `[]` | Accounts never demoted. |
+
+A demoted account loses Remote Login (SSH) when Remote Login is limited to
+administrators.
 
 ## Exit codes
 

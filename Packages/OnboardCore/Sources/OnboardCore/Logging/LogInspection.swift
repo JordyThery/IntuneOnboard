@@ -203,15 +203,15 @@ public enum LogInspection {
     }
 
     /// Reads the three timestamp formats: ISO 8601 (this app,
-    /// `2026-09-17T08:53:37.895Z`), Installomator's (`2026-09-17 01:53:38 :`)
-    /// and install.log's (`2026-09-17 14:51:23+02:00`, sometimes with an
+    /// `2026-03-04T09:41:37.895Z`), Installomator's (`2026-03-04 02:41:38 :`)
+    /// and install.log's (`2026-03-04 15:12:45+02:00`, sometimes with an
     /// hour-only offset such as `-07`). Times with a zone are converted to
     /// local time, so tabs can be compared.
     private static func splitTimestamp(_ line: String, clock: ClockReader) -> (String?, String) {
         guard let match = line.prefixMatch(
             of: /(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(\.\d+)?(Z|[+-]\d{2}(?::?\d{2})?)?\s*/
         ) else {
-            // Syslog-style lines (`Sep 18 17:22:26 host proc[99]: …`): keep
+            // Syslog-style lines (`Mar 15 16:40:12 host proc[777]: …`): keep
             // only the time.
             if let syslog = line.prefixMatch(of: /[A-Z][a-z]{2}\s+\d{1,2}\s+(\d{2}:\d{2}:\d{2})\s+/) {
                 return (String(syslog.output.1), String(line[syslog.range.upperBound...]))

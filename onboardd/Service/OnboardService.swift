@@ -35,6 +35,13 @@ nonisolated final class OnboardService: NSObject, OnboardServiceProtocol, @unche
         }
     }
 
+    func recordSetupAssistantWindowClosing(reply: @escaping @Sendable (Bool) -> Void) {
+        Task {
+            await coordinator.recordSetupAssistantWindowClosing()
+            reply(true)
+        }
+    }
+
     func recordSetupAssistantWindowClosed(reply: @escaping @Sendable (Bool) -> Void) {
         Task {
             await coordinator.recordSetupAssistantWindowClosed()
@@ -58,7 +65,9 @@ nonisolated final class OnboardService: NSObject, OnboardServiceProtocol, @unche
     func fetchWallpaper(itemID: String, sourceIndex: Int, reply: @escaping @Sendable (Data?) -> Void) {
         let operations = rootOperations
         Task {
-            let result = await operations.fetchWallpaper(itemID: itemID, sourceIndex: sourceIndex)
+            let result = await coordinator.whileRootOperationRuns {
+                await operations.fetchWallpaper(itemID: itemID, sourceIndex: sourceIndex)
+            }
             reply(try? JSONEncoder().encode(result))
         }
     }
@@ -66,7 +75,9 @@ nonisolated final class OnboardService: NSObject, OnboardServiceProtocol, @unche
     func demoteConsoleUser(itemID: String, reply: @escaping @Sendable (Data?) -> Void) {
         let operations = rootOperations
         Task {
-            let result = await operations.demoteConsoleUser(itemID: itemID)
+            let result = await coordinator.whileRootOperationRuns {
+                await operations.demoteConsoleUser(itemID: itemID)
+            }
             reply(try? JSONEncoder().encode(result))
         }
     }

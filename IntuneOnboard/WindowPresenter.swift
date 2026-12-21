@@ -72,6 +72,61 @@ enum WindowPresenter {
         }
     }
 
+    // MARK: - Diagnostics for the result over Setup Assistant
+
+    /// Raises the window again before the result is shown for five seconds.
+    static func bringCardToFront() {
+        cardWindow?.orderFrontRegardless()
+    }
+
+    /// Logs whether the window is really on screen: ordered in, not covered,
+    /// its level and frame. Used around the five seconds over Setup Assistant.
+    static func logCardVisibility(_ moment: String) {
+        guard let window = cardWindow else {
+            OnboardLog.app.notice("window check (\(moment, privacy: .public)): no window")
+            return
+        }
+        let frame = window.frame
+        OnboardLog.app.notice("""
+        window check (\(moment, privacy: .public)): visible=\(window.isVisible) \
+        onScreen=\(window.occlusionState.contains(.visible)) \
+        level=\(window.level.rawValue) alpha=\(window.alphaValue, format: .fixed(precision: 2)) \
+        isKey=\(window.isKeyWindow) appActive=\(NSApp.isActive) appHidden=\(NSApp.isHidden) \
+        frame=\(Int(frame.width))x\(Int(frame.height))@\(Int(frame.minX)),\(Int(frame.minY)) \
+        setupAssistantWindows=[\(SetupAssistantPanel.windowCensus(), privacy: .public)]
+        """)
+    }
+
+    /// Logs every change in whether the window is on screen, and the app
+    /// being hidden or deactivated, until stopped.
+    static func watchCardVisibility() -> VisibilityWatcher {
+        let center = NotificationCenter.default
+        var tokens: [NSObjectProtocol] = []
+        if let window = cardWindow {
+            tokens.append(center.addObserver(
+                forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
+            ) { _ in
+                MainActor.assumeIsolated { logCardVisibility("occlusion changed") }
+            })
+        }
+        for name in [NSApplication.didHideNotification, NSApplication.didResignActiveNotification] {
+            let label = name.rawValue
+            tokens.append(center.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { logCardVisibility(label) }
+            })
+        }
+        return VisibilityWatcher(tokens: tokens)
+    }
+
+    /// Removes the observers of `watchCardVisibility`.
+    struct VisibilityWatcher {
+        let tokens: [NSObjectProtocol]
+
+        func stop() {
+            tokens.forEach(NotificationCenter.default.removeObserver)
+        }
+    }
+
     /// Runs once; SwiftUI calls `.onAppear` again after the window changes.
     static func presentOnce(for arguments: LaunchArguments) {
         guard !hasPresented else { return }
