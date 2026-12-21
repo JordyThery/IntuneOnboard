@@ -42,6 +42,8 @@ public enum PreflightOutcomeRecording {
         consoleIsSetupAssistant: Bool,
         deviceState: DeviceState?,
         session: SetupAssistantSession,
+        userRequested: Bool = false,
+        unreachableURLs: [String] = [],
         now: Date = .now
     ) -> Changes {
         if dryRun {
@@ -54,17 +56,34 @@ public enum PreflightOutcomeRecording {
         }
         var state = deviceState ?? DeviceState()
         guard failed else {
-            guard state.preflightFailures != 0 || state.lastPreflightFailureAt != nil else { return Changes() }
+            guard state.preflightFailures != 0 || state.lastPreflightFailureAt != nil
+                    || !state.preflightUnreachableURLs.isEmpty
+            else { return Changes() }
             state.preflightFailures = 0
             state.lastPreflightFailureAt = nil
+            state.preflightUnreachableURLs = []
+            return Changes(deviceState: state)
+        }
+        // Retry failed items is one attempt the user asked for. When it
+        // fails, the window shows that result at once, with Retry again,
+        // instead of a new round of automatic attempts.
+        if userRequested {
+            state.preflightFailures = max(state.preflightFailures, ProvisioningEngine.maxAutomaticAttempts)
+            state.lastPreflightFailureAt = now
+            state.preflightUnreachableURLs = unreachableURLs
             return Changes(deviceState: state)
         }
         if state.preflightFailures > 0, let last = state.lastPreflightFailureAt,
            now.timeIntervalSince(last) < minimumSpacing {
-            return Changes(failureNotCounted: true)
+            guard state.preflightUnreachableURLs != unreachableURLs else {
+                return Changes(failureNotCounted: true)
+            }
+            state.preflightUnreachableURLs = unreachableURLs
+            return Changes(deviceState: state, failureNotCounted: true)
         }
         state.preflightFailures += 1
         state.lastPreflightFailureAt = now
+        state.preflightUnreachableURLs = unreachableURLs
         return Changes(deviceState: state)
     }
 }

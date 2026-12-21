@@ -93,6 +93,15 @@ public struct ProvisioningView: View {
                 subline
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                // Why preflight failed, so the user and support know.
+                if !display.unreachableHosts.isEmpty {
+                    Text(ProvisioningStrings.unreachable(
+                        display.unreachableHosts.formatted(.list(type: .and))
+                    ))
+                    .font(.subheadline)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             Spacer(minLength: 12)

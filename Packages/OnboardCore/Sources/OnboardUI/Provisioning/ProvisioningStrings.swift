@@ -31,6 +31,10 @@ enum ProvisioningStrings {
         .module("Setup can't start on this Mac", comment: "Headline when the pre-install checks failed, so nothing was installed.")
     }
 
+    static func unreachable(_ hosts: String) -> LocalizedStringResource {
+        .module("Couldn't reach \(hosts). Check the network connection.", comment: "Shown under the headline when setup cannot start because required addresses could not be reached. The variable is a list of host names, such as login.microsoftonline.com.")
+    }
+
     static var retry: LocalizedStringResource {
         .module("Retry failed items", comment: "Button that runs the failed items again.")
     }

@@ -67,6 +67,10 @@ public struct ProgressSnapshot: Codable, Equatable, Sendable {
     /// changes the result. Over Setup Assistant this is when the window
     /// offers Continue anyway.
     public let retriesExhausted: Bool
+    /// The required addresses the last preflight could not reach, so the
+    /// window can say why setup cannot start. Empty otherwise, and in
+    /// files from older versions.
+    public let unreachableURLs: [String]
 
     public init(
         engineState: EngineState,
@@ -74,7 +78,8 @@ public struct ProgressSnapshot: Codable, Equatable, Sendable {
         updatedAt: Date = .now,
         startedAt: Date? = nil,
         ineligible: Bool = false,
-        retriesExhausted: Bool = false
+        retriesExhausted: Bool = false,
+        unreachableURLs: [String] = []
     ) {
         self.engineState = engineState
         self.items = items
@@ -82,6 +87,7 @@ public struct ProgressSnapshot: Codable, Equatable, Sendable {
         self.startedAt = startedAt
         self.ineligible = ineligible
         self.retriesExhausted = retriesExhausted
+        self.unreachableURLs = unreachableURLs
     }
 
     /// Tolerates missing `ineligible` and `retriesExhausted` keys.
@@ -93,6 +99,7 @@ public struct ProgressSnapshot: Codable, Equatable, Sendable {
         startedAt = try container.decodeIfPresent(Date.self, forKey: .startedAt)
         ineligible = try container.decodeIfPresent(Bool.self, forKey: .ineligible) ?? false
         retriesExhausted = try container.decodeIfPresent(Bool.self, forKey: .retriesExhausted) ?? false
+        unreachableURLs = try container.decodeIfPresent([String].self, forKey: .unreachableURLs) ?? []
     }
 
     /// A snapshot for `itemIDs`, in order, with the existing records.
@@ -104,7 +111,8 @@ public struct ProgressSnapshot: Codable, Equatable, Sendable {
         updatedAt: Date = .now,
         startedAt: Date? = nil,
         ineligible: Bool = false,
-        retriesExhausted: Bool = false
+        retriesExhausted: Bool = false,
+        unreachableURLs: [String] = []
     ) -> ProgressSnapshot {
         ProgressSnapshot(
             engineState: engineState,
@@ -122,7 +130,8 @@ public struct ProgressSnapshot: Codable, Equatable, Sendable {
             updatedAt: updatedAt,
             startedAt: startedAt,
             ineligible: ineligible,
-            retriesExhausted: retriesExhausted
+            retriesExhausted: retriesExhausted,
+            unreachableURLs: unreachableURLs
         )
     }
 

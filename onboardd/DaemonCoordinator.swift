@@ -26,6 +26,9 @@ actor DaemonCoordinator {
     /// Assistant is still launched to show it, as before 1.4.0 (60), when
     /// the phase stayed at preflight.
     private var showsPreflightFailure = false
+    /// The required addresses the last preflight in this daemon start could
+    /// not reach; published so the window can say why.
+    private var preflightUnreachable: [String] = []
     private let store = StateStore()
 
     /// Built at init so logging works immediately, and rebuilt once the
@@ -133,6 +136,7 @@ actor DaemonCoordinator {
             }
             let failures = (try? store.loadDeviceState())?.preflightFailures ?? 0
             if failures >= ProvisioningEngine.maxAutomaticAttempts {
+                preflightUnreachable = (try? store.loadDeviceState())?.preflightUnreachableURLs ?? []
                 log("preflight has failed \(failures) times; not retrying automatically — Retry failed items to start over")
                 phase = .finished(ProvisioningEngine.Result(markerWritten: false, failedRequiredIDs: []))
                 let ineligible = configuration.requireADE
@@ -182,11 +186,12 @@ actor DaemonCoordinator {
     }
 
     /// Preflight, device naming and the items. Used by a daemon start and
-    /// by Retry failed items after a preflight failure.
-    private func runFromPreflight(configuration: Configuration) async -> Int32 {
+    /// by Retry failed items after a preflight failure (`userRequested`).
+    private func runFromPreflight(configuration: Configuration, userRequested: Bool = false) async -> Int32 {
         // 2. Preflight.
         phase = .preflight
         showsPreflightFailure = false
+        preflightUnreachable = []
         publish(state: .preflight)
         do {
             try await Preflight().run(configuration: configuration)
@@ -195,12 +200,15 @@ actor DaemonCoordinator {
             lastRunIneligible = false
         } catch let error as PreflightError {
             log("preflight failed: \(error.description)")
-            recordPreflightOutcome(failed: true, configuration: configuration)
+            if case .requiredEndpointsUnreachable(let urls) = error {
+                preflightUnreachable = urls
+            }
+            recordPreflightOutcome(failed: true, configuration: configuration, userRequested: userRequested)
             finishWithPreflightFailure(configuration: configuration, ineligible: error == .notADE)
             return error.exitCode.rawValue
         } catch {
             log("preflight failed: \(error.localizedDescription)")
-            recordPreflightOutcome(failed: true, configuration: configuration)
+            recordPreflightOutcome(failed: true, configuration: configuration, userRequested: userRequested)
             finishWithPreflightFailure(configuration: configuration, ineligible: false)
             return ExitCode.completedWithErrors.rawValue
         }
@@ -316,14 +324,19 @@ actor DaemonCoordinator {
 
     /// Counts a real run's consecutive preflight failures; a pass resets the
     /// count. See `PreflightOutcomeRecording` for dry runs.
-    private func recordPreflightOutcome(failed: Bool, configuration: Configuration) {
+    private func recordPreflightOutcome(failed: Bool, configuration: Configuration, userRequested: Bool = false) {
         let changes = PreflightOutcomeRecording.changes(
             failed: failed,
             dryRun: configuration.dryRun,
             consoleIsSetupAssistant: ConsoleUser.current()?.isSetupAssistant == true,
             deviceState: (try? store.loadDeviceState()) ?? nil,
-            session: setupAssistantSession()
+            session: setupAssistantSession(),
+            userRequested: userRequested,
+            unreachableURLs: preflightUnreachable
         )
+        if failed, userRequested, !configuration.dryRun {
+            log("preflight checked again at the user's request and failed — not retrying automatically; Retry failed items tries again")
+        }
         if let state = changes.deviceState {
             try? store.saveDeviceState(state)
         }
@@ -406,7 +419,7 @@ actor DaemonCoordinator {
     /// so that report reaches this daemon and does not start a new one.
     func recordSetupAssistantWindowClosing() async {
         guard ConsoleUser.current()?.isSetupAssistant == true else { return }
-        saveWindowClosed()
+        saveWindowClosing()
         guard closingHold == nil else { return }
         log("the window over Setup Assistant shows the result and closes in 5 s; it is not shown again during Setup Assistant")
         let hold = UUID()
@@ -437,13 +450,23 @@ actor DaemonCoordinator {
         await exitGate.endWorkKeepingExitCode()
     }
 
-    /// Continue anyway, ⌃⌥⌘Q and the closing report: the window is not
+    /// Continue anyway, ⌃⌥⌘Q and the closed report: the window is not
     /// launched again during this Setup Assistant. Ignored outside it.
     private func saveWindowClosed() {
         guard ConsoleUser.current()?.isSetupAssistant == true else { return }
         var session = setupAssistantSession()
         guard session.windowClosedAt == nil else { return }
-        session.windowClosedAt = .now
+        session.recordClosed()
+        saveSetupAssistantSession(session)
+    }
+
+    /// The closing report: the window is not launched again, and its
+    /// close time is saved when it reports "closed".
+    private func saveWindowClosing() {
+        guard ConsoleUser.current()?.isSetupAssistant == true else { return }
+        var session = setupAssistantSession()
+        guard session.windowClosingAt == nil else { return }
+        session.recordClosing()
         saveSetupAssistantSession(session)
     }
 
@@ -470,7 +493,7 @@ actor DaemonCoordinator {
         let exitCode: Int32
         if lastRunFailedPreflight {
             log("retry requested over XPC — checking preflight again")
-            exitCode = await runFromPreflight(configuration: configuration)
+            exitCode = await runFromPreflight(configuration: configuration, userRequested: true)
         } else {
             log("retry requested over XPC")
             let result2 = await runEngine(configuration: configuration, clearAttemptCounts: true)
@@ -512,7 +535,8 @@ actor DaemonCoordinator {
             records: deviceState?.items ?? [:],
             startedAt: deviceState?.lastRunAt,
             ineligible: ineligible,
-            retriesExhausted: retriesExhausted
+            retriesExhausted: retriesExhausted,
+            unreachableURLs: state == .preflightFailed ? preflightUnreachable : []
         )
         self.snapshot = snapshot
         snapshot.write(to: store.progressFileURL)

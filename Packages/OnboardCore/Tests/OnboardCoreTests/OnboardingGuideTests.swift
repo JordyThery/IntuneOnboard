@@ -212,11 +212,12 @@ private let dock = OnboardingItem.Kind.dock(.init(strategies: [.add], items: [])
 
     @Test func anActionRunsForItsOwnStepEvenAfterTheSelectionMoved() async {
         let actions = GuideActions()
+        // "other" does not start by itself when opened, unlike a message.
         let model = await makeModel(items: [
             OnboardingItem(id: "dock", kind: dock, required: false),
-            OnboardingItem(id: "hello", kind: message, required: false),
+            OnboardingItem(id: "other", kind: dock, required: false),
         ], actions: actions)
-        model.select("hello")
+        model.select("other")
         await model.perform(stepID: "dock", choice: .dock(.add))
         #expect(actions.performed == ["dock"])
         model.stop()

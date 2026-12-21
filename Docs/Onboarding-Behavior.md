@@ -55,7 +55,10 @@ root-owned with mode 0644; a failed download fails the step. The file is then
 applied with desktoppr.
 
 **`dock`.** Waits up to `waitForItemsTimeout` for listed apps to be installed,
-showing the apps it waits for and the time left.
+showing the apps it waits for and the time left. **Don't Wait**, or Continue,
+ends the wait: the Dock is set up with the apps that are installed, and
+Continue then moves on. While a step runs, the other steps say which step
+they are waiting for.
 `replace` removes all items first. Each item is added with dockutil; items not
 on the Mac, or already in the Dock, are skipped. The Dock restarts once, at
 the end. The step fails if any add fails, but all items are attempted.
@@ -71,7 +74,12 @@ launched app is shown above the backdrop.
 **`demoteUser`.** Run by the daemon. Excluded accounts and accounts that are
 not admins are skipped; otherwise the user is removed with
 `dseditgroup -o edit -d <user> -t user admin`. Place this step last. In
-`automatic` mode it runs when the step opens; after a failure it shows
-**Try again**, and it runs by itself again at the next launch. In
+`automatic` mode it runs when the step opens, also when the user arrives
+there with Continue: no further click is needed. Use `interactive` mode for a
+button. After a failure it shows **Try again**, and it runs by itself again
+at the next launch. If the background service does not answer, the app asks
+it again: an account that is no longer an administrator counts as demoted.
+Whenever the account is no longer an administrator, the step counts as done,
+also after a failure. In
 `interactive` mode the user starts it with a button. A demoted account loses
 Remote Login (SSH) when Remote Login is limited to administrators.

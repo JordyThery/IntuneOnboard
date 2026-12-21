@@ -190,9 +190,9 @@ private struct StepCard: View {
                         .font(.subheadline)
                         .foregroundStyle(.orange)
                     }
-                    if isActive, step.record?.outcome == .failed, let message = step.record?.message {
+                    if isActive, !isDone, let failure = OnboardingStrings.failure(for: step) {
                         // One localized sentence, so word order can vary.
-                        Text(OnboardingStrings.failure(message: message))
+                        Text(failure)
                             .font(.subheadline)
                             .foregroundStyle(.red)
                             .fixedSize(horizontal: false, vertical: true)

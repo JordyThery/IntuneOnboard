@@ -202,10 +202,37 @@ public enum OnboardingDerivation {
         }
     }
 
+    /// Step types whose "done" comes from measuring the system, so it can
+    /// replace a failed record: the admin group (demoteUser), the current
+    /// wallpaper as reported by desktoppr (wallpaper), and the file of an
+    /// `open` step with `validatePath`. Not dock, message or a manual open
+    /// step (their status comes from the record), and not defaultApps,
+    /// which counts a target with no installed candidate as done without
+    /// measuring it.
+    public static func measuresResultReliably(_ item: OnboardingItem) -> Bool {
+        guard item.enabled else { return false }
+        switch item.kind {
+        case .demoteUser, .wallpaper: return true
+        case .open(_, .validatePath): return item.validatePath != nil
+        case .open(_, .manual), .message, .dock, .defaultApps: return false
+        }
+    }
+
     private static func recordBased(_ record: ItemRecord?) -> StepStatus {
         switch record?.outcome {
         case .success, .skipped: .completed
         default: .suggested
+        }
+    }
+}
+
+extension OnboardingItem {
+    /// The step asks the daemon to do part of its work (a wallpaper
+    /// download or the demotion).
+    public var usesRootService: Bool {
+        switch kind {
+        case .demoteUser, .wallpaper: true
+        case .message, .dock, .defaultApps, .open: false
         }
     }
 }

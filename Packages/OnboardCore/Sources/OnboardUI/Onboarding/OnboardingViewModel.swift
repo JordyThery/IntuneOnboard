@@ -23,6 +23,12 @@ public final class OnboardingViewModel {
     /// True while an action runs.
     public var isWorking: Bool { workingStepID != nil }
 
+    /// The step whose action is running, for the "Waiting for … to finish"
+    /// line on the other cards.
+    public var workingStep: StepState? {
+        steps.first { $0.id == workingStepID }
+    }
+
     /// Branding.
     public let title: String
     public let message: String?
@@ -37,6 +43,13 @@ public final class OnboardingViewModel {
     private let engine: OnboardingEngine
     private let waitBoard: OnboardingWaitBoard?
     private var refreshTask: Task<Void, Never>?
+    /// The running step's action. Owned here, not by a view: a view update
+    /// that removes the step's controls must not cancel a root operation.
+    private var actionTask: Task<Void, Never>?
+    /// Logs when the window stops responding; see `watchResponsiveness`.
+    private var responsivenessTask: Task<Void, Never>?
+    /// Continue was pressed while the Dock waited: move on once it is set up.
+    private var advancesWhenFinished = false
     /// Steps whose action failed in this app session. A failed automatic
     /// demotion is not run again by itself until the next launch; the step
     /// offers Try again instead.
@@ -81,8 +94,10 @@ public final class OnboardingViewModel {
     /// Continue works on every step except while an action runs: it moves
     /// on from a finished step, skips an optional one, and stays on a
     /// required one.
+    /// While the Dock waits for apps, Continue stops the wait, sets up
+    /// the Dock with the apps that are there, then moves on.
     public var canContinue: Bool {
-        selected != nil && !isWorking
+        selected != nil && (!isWorking || waiting != nil)
     }
 
     /// The selected step is finished, so Continue is the expected action
@@ -124,38 +139,108 @@ public final class OnboardingViewModel {
                 try? await Task.sleep(for: pollInterval)
             }
         }
+        responsivenessTask = Self.watchResponsiveness()
     }
 
+    /// Stops polling. A running step's action is not cancelled: the work
+    /// may already be with the daemon.
     public func stop() {
         refreshTask?.cancel()
         refreshTask = nil
+        responsivenessTask?.cancel()
+        responsivenessTask = nil
+    }
+
+    /// Logs when the main thread does not respond for more than two
+    /// seconds, so a window that looks frozen can be told apart from one
+    /// that is only waiting.
+    private static func watchResponsiveness() -> Task<Void, Never> {
+        Task.detached(priority: .utility) {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                let asked = ContinuousClock.now
+                await MainActor.run {}
+                let lag = ContinuousClock.now - asked
+                if lag > .seconds(2) {
+                    OnboardLog.app.notice("onboarding window: did not respond for \(Int(lag.components.seconds)) s")
+                }
+            }
+        }
     }
 
     // MARK: - Intents
 
-    /// Performs a step. The step id is passed by the step's own view, so
-    /// an action always runs for the step it belongs to, even if the
-    /// selection has changed meanwhile. `choice` is the user's selection,
-    /// or nil to confirm a single value.
-    public func perform(stepID: String, choice: StepChoice? = nil) async {
+    /// Starts a step in a task this model owns. The step id is passed by
+    /// the step's own view, so an action always runs for the step it
+    /// belongs to, even if the selection has changed meanwhile. `choice` is
+    /// the user's selection, or nil to confirm a single value. Returns
+    /// false when another step is running.
+    @discardableResult
+    public func start(stepID: String, choice: StepChoice? = nil) -> Bool {
         guard !isWorking, steps.contains(where: { $0.id == stepID }) else {
             OnboardLog.app.notice("onboarding \(stepID, privacy: .public): request ignored — another step is running")
-            return
+            return false
         }
         OnboardLog.app.notice("onboarding \(stepID, privacy: .public): requested\(choice.map { " (\(Self.describe($0)))" } ?? "", privacy: .public)")
+        // Claimed now, before the task runs, so a second request is refused.
         workingStepID = stepID
         if requiredNoticeStepID == stepID { requiredNoticeStepID = nil }
+        actionTask = Task { [weak self] in
+            await self?.run(stepID: stepID, choice: choice)
+        }
+        return true
+    }
+
+    /// Starts a step and waits for it to finish.
+    public func perform(stepID: String, choice: StepChoice? = nil) async {
+        guard start(stepID: stepID, choice: choice) else { return }
+        await actionTask?.value
+    }
+
+    private func run(stepID: String, choice: StepChoice?) async {
+        waitBoard?.beginWaiting()
         let watcher = watchWaitBoard()
         steps = await engine.perform(itemID: stepID, choice: choice)
         watcher?.cancel()
         waiting = nil
         workingStepID = nil
+        actionTask = nil
         if steps.first(where: { $0.id == stepID })?.record?.outcome == .failed {
             failedThisSession.insert(stepID)
         } else {
             failedThisSession.remove(stepID)
         }
         isGuideComplete = await engine.isComplete
+        if advancesWhenFinished {
+            advancesWhenFinished = false
+            advance()
+        }
+        // A step the user opened while this one ran may start by itself now.
+        startAutomaticStepIfNeeded()
+    }
+
+    /// Don't Wait: the Dock stops waiting for missing apps and is set up
+    /// with the apps that are installed.
+    public func stopWaiting() {
+        guard waiting != nil, let workingStepID else { return }
+        OnboardLog.app.notice("onboarding \(workingStepID, privacy: .public): the user chose not to wait")
+        waitBoard?.requestStopWaiting()
+        waiting = nil
+    }
+
+    /// A message step completes by being opened; an automatic demotion
+    /// runs when its step opens. Started here rather than by the step's
+    /// view, and only when nothing else runs: a step opened while another
+    /// one runs starts once that one has finished.
+    private func startAutomaticStepIfNeeded() {
+        guard !isWorking, let step = selected else { return }
+        let opensByItself: Bool = switch step.item.kind {
+        case .message: step.status == .suggested
+        default: runsAutomatically(step)
+        }
+        if opensByItself {
+            start(stepID: step.id)
+        }
     }
 
     /// The current Dock, for the preview.
@@ -175,7 +260,16 @@ public final class OnboardingViewModel {
     /// selected and says that it is required. Continue never returns to a
     /// skipped step and never starts a step.
     public func advance() {
-        guard let current = selected, !isWorking else { return }
+        guard let current = selected else { return }
+        if isWorking {
+            // Only while the Dock waits for apps: stop waiting, then move
+            // on once the Dock is set up.
+            guard waiting != nil else { return }
+            OnboardLog.app.notice("onboarding: Continue pressed while \(self.workingStepID ?? "", privacy: .public) waits — not waiting any longer, then moving on")
+            stopWaiting()
+            advancesWhenFinished = true
+            return
+        }
         let finished = current.status == .completed || current.status == .canContinue
         if !finished, current.item.required {
             requiredNoticeStepID = current.id
@@ -200,6 +294,7 @@ public final class OnboardingViewModel {
         leaveSelectedStep(for: id)
         if requiredNoticeStepID != id { requiredNoticeStepID = nil }
         selectedID = id
+        startAutomaticStepIfNeeded()
     }
 
     /// Moving to another step while the selected one is unfinished skips
@@ -235,6 +330,7 @@ public final class OnboardingViewModel {
         if !selectionIsValid {
             selectedID = suggested.first?.id ?? steps.first?.id
         }
+        startAutomaticStepIfNeeded()
     }
 
     /// Copies the action's wait report into `waiting` while it runs.
@@ -242,7 +338,10 @@ public final class OnboardingViewModel {
         guard let waitBoard else { return nil }
         return Task { [weak self] in
             while !Task.isCancelled {
-                self?.waiting = waitBoard.wait
+                // After Don't Wait, the label is not shown again while the
+                // step finishes its last check.
+                let wait = waitBoard.isStopRequested ? nil : waitBoard.wait
+                if self?.waiting != wait { self?.waiting = wait }
                 try? await Task.sleep(for: .milliseconds(500))
             }
         }

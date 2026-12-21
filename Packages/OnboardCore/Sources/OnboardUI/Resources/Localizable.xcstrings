@@ -1273,6 +1273,54 @@
         }
       }
     },
+    "Couldn't reach %@. Check the network connection." : {
+      "comment" : "Shown under the headline when setup cannot start because required addresses could not be reached. The variable is a list of host names, such as login.microsoftonline.com.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ ist nicht erreichbar. Prüfe die Netzwerkverbindung."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't reach %@. Check the network connection."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se ha podido conectar con %@. Comprueba la conexión de red."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de joindre %@. Vérifiez la connexion réseau."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Impossibile raggiungere %@. Controlla la connessione di rete."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kan %@ niet bereiken. Controleer de netwerkverbinding."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det gick inte att nå %@. Kontrollera nätverksanslutningen."
+          }
+        }
+      }
+    },
     "Created by Jordy Thery with ❤️" : {
       "comment" : "Credit line in the card's footer. The name is a person's and is not translated.",
       "extractionState" : "manual",
@@ -1461,6 +1509,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dock"
+          }
+        }
+      }
+    },
+    "Don't Wait" : {
+      "comment" : "Link next to the countdown while the Dock step waits for apps that are still being installed. Sets up the Dock now, without the missing apps.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nicht warten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don't Wait"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No esperar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne pas attendre"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non aspettare"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niet wachten"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vänta inte"
           }
         }
       }
@@ -2559,6 +2655,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Installerar…"
+          }
+        }
+      }
+    },
+    "Intune Onboard's background service didn't answer. Try again." : {
+      "comment" : "Shown under a failed step when the app's background service did not answer in time.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Der Hintergrunddienst von Intune Onboard hat nicht geantwortet. Versuche es erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intune Onboard's background service didn't answer. Try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El servicio en segundo plano de Intune Onboard no ha respondido. Vuelve a intentarlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le service d’arrière-plan d’Intune Onboard n’a pas répondu. Réessayez."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il servizio in background di Intune Onboard non ha risposto. Riprova."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De achtergronddienst van Intune Onboard reageerde niet. Probeer het opnieuw."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intune Onboards bakgrundstjänst svarade inte. Försök igen."
           }
         }
       }
@@ -4767,6 +4911,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Väntar"
+          }
+        }
+      }
+    },
+    "Waiting for “%@” to finish." : {
+      "comment" : "Shown on a step the user opened while another step is still running. The variable is that step's title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Warten, bis „%@“ fertig ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for “%@” to finish."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Esperando a que termine «%@»."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente de la fin de « %@ »."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "In attesa che «%@» finisca."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wachten tot “%@” klaar is."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Väntar på att ”%@” ska bli klart."
           }
         }
       }

@@ -41,10 +41,12 @@ public struct OnboardingWait: Equatable, Sendable {
     }
 }
 
-/// Where a waiting step reports what it waits for; the view model reads it.
+/// Where a waiting step reports what it waits for; the view model reads it
+/// and can ask the step to stop waiting (Don't Wait, or Continue).
 public final class OnboardingWaitBoard: @unchecked Sendable {
     private let lock = NSLock()
     private var current: OnboardingWait?
+    private var stopRequested = false
 
     public init() {}
 
@@ -54,6 +56,21 @@ public final class OnboardingWaitBoard: @unchecked Sendable {
 
     public func report(_ wait: OnboardingWait?) {
         lock.withLock { current = wait }
+    }
+
+    /// The user does not want to wait any longer: the step goes ahead
+    /// with the apps that are installed.
+    public func requestStopWaiting() {
+        lock.withLock { stopRequested = true }
+    }
+
+    public var isStopRequested: Bool {
+        lock.withLock { stopRequested }
+    }
+
+    /// Called when a wait begins, so an earlier request does not end it.
+    public func beginWaiting() {
+        lock.withLock { stopRequested = false }
     }
 }
 
@@ -171,6 +188,12 @@ public struct OnboardingActionRunner: OnboardingActing {
             if !context.fileExists(destination) {
                 do {
                     _ = try await context.rootService.fetchWallpaper(itemID: item.id, sourceIndex: index)
+                } catch let error as OnboardServiceClient.RootOperationError where error.kind == .noAnswer {
+                    // Outcome unknown: the daemon may have finished the
+                    // download. The file decides.
+                    guard context.fileExists(destination) else {
+                        return ItemRecord(outcome: .failed, status: .timedOut, message: error.message)
+                    }
                 } catch {
                     return ItemRecord(outcome: .failed, status: .downloadFailed, message: error.localizedDescription)
                 }
@@ -208,11 +231,31 @@ public struct OnboardingActionRunner: OnboardingActing {
         }
 
         // Wait for listed apps that provisioning is still installing.
+        // Runs in the background, never on the main thread: the window stays
+        // responsive while it waits.
         if spec.waitForItemsTimeout > 0 {
             let deadline = context.now().addingTimeInterval(TimeInterval(spec.waitForItemsTimeout))
-            while context.now() < deadline {
+            context.waitBoard.beginWaiting()
+            var waited = false
+            var ending = "the apps are installed"
+            while true {
                 let missing = spec.items.filter { !itemPresent($0) }
                 guard !missing.isEmpty else { break }
+                guard context.now() < deadline else {
+                    ending = "time limit reached; missing: \(missing.map(OnboardingWait.displayName(for:)).joined(separator: ", "))"
+                    break
+                }
+                guard !context.waitBoard.isStopRequested else {
+                    ending = "the user chose not to wait; missing: \(missing.map(OnboardingWait.displayName(for:)).joined(separator: ", "))"
+                    break
+                }
+                if !waited {
+                    waited = true
+                    OnboardLog.app.notice("""
+                    onboarding dock: waiting up to \(spec.waitForItemsTimeout) s for \
+                    \(missing.map(OnboardingWait.displayName(for:)).joined(separator: ", "), privacy: .public)
+                    """)
+                }
                 context.waitBoard.report(OnboardingWait(
                     missing: missing.map(OnboardingWait.displayName(for:)),
                     deadline: deadline
@@ -220,6 +263,9 @@ public struct OnboardingActionRunner: OnboardingActing {
                 await context.sleep(.seconds(2))
             }
             context.waitBoard.report(nil)
+            if waited {
+                OnboardLog.app.notice("onboarding dock: stopped waiting — \(ending, privacy: .public)")
+            }
         }
 
         var problems: [String] = []
@@ -351,6 +397,9 @@ public struct OnboardingActionRunner: OnboardingActing {
             return demoted
                 ? ItemRecord(outcome: .success, status: .done)
                 : ItemRecord(outcome: .skipped, status: .notNeeded)
+        } catch let error as OnboardServiceClient.RootOperationError where error.kind == .noAnswer {
+            // The step shows a localized sentence for this status.
+            return ItemRecord(outcome: .failed, status: .timedOut, message: error.message)
         } catch {
             return ItemRecord(outcome: .failed, status: .failed, message: error.localizedDescription)
         }

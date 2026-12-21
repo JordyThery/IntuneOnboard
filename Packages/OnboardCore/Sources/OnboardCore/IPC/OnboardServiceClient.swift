@@ -79,22 +79,41 @@ public actor OnboardServiceClient: ProgressProviding {
     }
 
     /// A call that gives up after `limit`; nil when it did or the daemon
-    /// could not be reached.
+    /// could not be reached. Cancelling the caller does not end the wait:
+    /// a cancellation is not a timeout, and the daemon goes on with the work.
     private func within<Value: Sendable>(
         _ limit: Duration,
         _ call: @escaping @Sendable (OnboardServiceProtocol, @escaping @Sendable (Value?) -> Void) -> Void
     ) async -> Value? {
-        await withTaskGroup(of: Value?.self) { group in
-            group.addTask {
-                await self.withProxy(call)
+        let connection = activeConnection()
+        return await Self.reply(within: limit) { finish in
+            let proxy = connection.remoteObjectProxyWithErrorHandler { _ in finish(nil) }
+            guard let service = proxy as? OnboardServiceProtocol else {
+                finish(nil)
+                return
             }
-            group.addTask {
+            call(service, finish)
+        }
+    }
+
+    /// The first of: the reply, or nil once `limit` has passed. The timer
+    /// is an unstructured task, so it does not inherit the caller's
+    /// cancellation and always runs for the full limit.
+    static func reply<Value: Sendable>(
+        within limit: Duration,
+        isolation: isolated (any Actor)? = #isolation,
+        _ start: (@escaping @Sendable (Value?) -> Void) -> Void
+    ) async -> Value? {
+        await withCheckedContinuation { continuation in
+            let once = OneShot(continuation)
+            let timer = Task {
                 try? await Task.sleep(for: limit)
-                return nil
+                once.resume(nil)
             }
-            let first = await group.next() ?? nil
-            group.cancelAll()
-            return first
+            start { value in
+                timer.cancel()
+                once.resume(value)
+            }
         }
     }
 
@@ -106,9 +125,29 @@ public actor OnboardServiceClient: ProgressProviding {
     // MARK: - onboarding root operations
 
     /// A root operation failed, or the daemon was unreachable.
-    public struct RootOperationError: LocalizedError {
+    public struct RootOperationError: LocalizedError, Equatable {
+        public enum Kind: Equatable, Sendable {
+            /// The daemon could not be reached or did not answer in time.
+            /// The step shows a localized sentence for this.
+            case noAnswer
+            /// The daemon answered that the operation failed.
+            case failed
+        }
+
+        public let kind: Kind
+        /// English, for the log and `user.json`.
         public let message: String
         public var errorDescription: String? { message }
+
+        public init(kind: Kind = .failed, message: String) {
+            self.kind = kind
+            self.message = message
+        }
+
+        public static let noAnswer = RootOperationError(
+            kind: .noAnswer,
+            message: "the onboarding service is not reachable or did not answer in time"
+        )
     }
 
     /// Longest wait for the daemon's wallpaper download and for a demotion.
@@ -121,7 +160,7 @@ public actor OnboardServiceClient: ProgressProviding {
             service.fetchWallpaper(itemID: itemID, sourceIndex: sourceIndex, reply: replyHandler)
         })
         guard let reply else {
-            throw RootOperationError(message: "the onboarding service is not reachable or did not answer in time")
+            throw RootOperationError.noAnswer
         }
         guard reply.ok, let path = reply.value else {
             throw RootOperationError(message: reply.message ?? "download failed")
@@ -130,16 +169,43 @@ public actor OnboardServiceClient: ProgressProviding {
     }
 
     public func demoteConsoleUser(itemID: String) async throws -> Bool {
-        let reply = RootOperationReply.decode(await within(Self.demotionTimeLimit) { service, replyHandler in
+        try await Self.resolveDemotion(
+            first: await demotionReply(itemID: itemID),
+            askAgain: {
+                OnboardLog.app.notice("onboarding \(itemID, privacy: .public): no answer to the demotion — asking the onboarding service again")
+                return await self.demotionReply(itemID: itemID)
+            }
+        )
+    }
+
+    private func demotionReply(itemID: String) async -> RootOperationReply? {
+        RootOperationReply.decode(await within(Self.demotionTimeLimit) { service, replyHandler in
             service.demoteConsoleUser(itemID: itemID, reply: replyHandler)
         })
-        guard let reply else {
-            throw RootOperationError(message: "the onboarding service is not reachable or did not answer in time")
+    }
+
+    /// True when the user was demoted. Without an answer the outcome is
+    /// unknown, since the daemon may have finished the work; the daemon is
+    /// asked again. It checks membership first, so "notNeeded" then means
+    /// the first request demoted the user, and the step counts as done.
+    static func resolveDemotion(
+        first: RootOperationReply?,
+        isolation: isolated (any Actor)? = #isolation,
+        askAgain: () async -> RootOperationReply?
+    ) async throws -> Bool {
+        if let first {
+            guard first.ok else {
+                throw RootOperationError(message: first.message ?? "demotion failed")
+            }
+            return first.value == "demoted"
         }
-        guard reply.ok else {
-            throw RootOperationError(message: reply.message ?? "demotion failed")
+        guard let second = await askAgain() else {
+            throw RootOperationError.noAnswer
         }
-        return reply.value == "demoted"
+        guard second.ok else {
+            throw RootOperationError(message: second.message ?? "demotion failed")
+        }
+        return true
     }
 
     // MARK: - Connection

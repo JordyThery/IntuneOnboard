@@ -168,9 +168,13 @@ appended.
   failures follow the same limit; failures less than 30 seconds apart count
   as one, so a network that is still coming up does not use up the attempts.
   After a preflight failure, **Retry failed items** runs preflight and the
-  device name again before the items. It is not offered when `requireADE`
-  excludes the Mac. At login the button is disabled, and shows which attempt
-  is running, until the round has finished.
+  device name again before the items. If that preflight fails, the result is
+  shown at once and nothing is retried automatically; press the button again
+  to try again. It is not offered when `requireADE` excludes the Mac. At
+  login the button is disabled, and shows which attempt is running, until
+  the round has finished.
+- When preflight cannot reach a `requiredURLs` address, the window names the
+  address's host, over Setup Assistant and at login.
 - During Setup Assistant the window shows the failure and `supportText`, and
   never keeps Setup Assistant from going on:
   - With `allowContinueOnError` it closes after five seconds.

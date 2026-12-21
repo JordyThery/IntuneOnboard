@@ -13,6 +13,9 @@ public struct DeviceState: Codable, Equatable, Sendable {
     /// When the last counted preflight failure happened. A failure less than
     /// `PreflightOutcomeRecording.minimumSpacing` later is not counted.
     public var lastPreflightFailureAt: Date?
+    /// The required addresses the last failed preflight could not reach,
+    /// shown in the window. Empty after a pass.
+    public var preflightUnreachableURLs: [String]
     /// Marked finished by `existingMacs` without running provisioning.
     public var skippedAsExisting: Bool
     /// When `reset --device` cleared this state. Its presence keeps
@@ -27,7 +30,8 @@ public struct DeviceState: Codable, Equatable, Sendable {
         preflightFailures: Int = 0,
         skippedAsExisting: Bool = false,
         resetAt: Date? = nil,
-        lastPreflightFailureAt: Date? = nil
+        lastPreflightFailureAt: Date? = nil,
+        preflightUnreachableURLs: [String] = []
     ) {
         self.schemaVersion = schemaVersion
         self.items = items
@@ -37,6 +41,7 @@ public struct DeviceState: Codable, Equatable, Sendable {
         self.skippedAsExisting = skippedAsExisting
         self.resetAt = resetAt
         self.lastPreflightFailureAt = lastPreflightFailureAt
+        self.preflightUnreachableURLs = preflightUnreachableURLs
     }
 
     /// Tolerates keys missing from older files, so the completion marker
@@ -51,6 +56,7 @@ public struct DeviceState: Codable, Equatable, Sendable {
         skippedAsExisting = try container.decodeIfPresent(Bool.self, forKey: .skippedAsExisting) ?? false
         resetAt = try container.decodeIfPresent(Date.self, forKey: .resetAt)
         lastPreflightFailureAt = try container.decodeIfPresent(Date.self, forKey: .lastPreflightFailureAt)
+        preflightUnreachableURLs = try container.decodeIfPresent([String].self, forKey: .preflightUnreachableURLs) ?? []
     }
 }
 
@@ -103,18 +109,35 @@ public struct SetupAssistantSession: Codable, Equatable, Sendable {
     /// The window was shown and has closed: on its own, with Continue
     /// anyway, or with ⌃⌥⌘Q. It is not launched again during Setup Assistant.
     public var windowClosedAt: Date?
+    /// The window reported that it shows the result and closes in five
+    /// seconds. From then on it is not launched again during Setup
+    /// Assistant; `windowClosedAt` follows once it has closed.
+    public var windowClosingAt: Date?
     /// A dry run's preflight failed during Setup Assistant. It is not run
     /// again automatically until a user has logged in.
     public var dryRunPreflightFailedAt: Date?
 
-    public init(windowClosedAt: Date? = nil, dryRunPreflightFailedAt: Date? = nil) {
+    public init(windowClosedAt: Date? = nil, dryRunPreflightFailedAt: Date? = nil, windowClosingAt: Date? = nil) {
         self.windowClosedAt = windowClosedAt
         self.dryRunPreflightFailedAt = dryRunPreflightFailedAt
+        self.windowClosingAt = windowClosingAt
     }
 
     /// Whether the daemon may launch the window into Setup Assistant.
     public var mayLaunchWindow: Bool {
-        windowClosedAt == nil
+        windowClosedAt == nil && windowClosingAt == nil
+    }
+
+    /// "Closing" was reported: the time is kept, and `windowClosedAt` is
+    /// left for the actual close.
+    public mutating func recordClosing(at date: Date = .now) {
+        if windowClosingAt == nil { windowClosingAt = date }
+    }
+
+    /// The window has closed (or was dismissed with Continue anyway or
+    /// ⌃⌥⌘Q). The first close counts.
+    public mutating func recordClosed(at date: Date = .now) {
+        if windowClosedAt == nil { windowClosedAt = date }
     }
 
     /// Whether a new daemon start reports the dry run's earlier preflight

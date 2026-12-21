@@ -63,6 +63,25 @@ enum OnboardingStrings {
     }
 
     /// A single sentence, so translations control word order.
+    /// The red line under a failed step; nil when it has not failed. When
+    /// the background service did not answer, a localized sentence replaces
+    /// the English reason.
+    static func failure(for step: StepState) -> LocalizedStringResource? {
+        guard let record = step.record, record.outcome == .failed else { return nil }
+        if record.status == .timedOut, step.item.usesRootService {
+            return serviceDidNotAnswer
+        }
+        return record.message.map { failure(message: $0) }
+    }
+    static var serviceDidNotAnswer: LocalizedStringResource {
+        .module("Intune Onboard's background service didn't answer. Try again.", comment: "Shown under a failed step when the app's background service did not answer in time.")
+    }
+    static var dontWait: LocalizedStringResource {
+        .module("Don't Wait", comment: "Link next to the countdown while the Dock step waits for apps that are still being installed. Sets up the Dock now, without the missing apps.")
+    }
+    static func waitingForStep(_ title: String) -> LocalizedStringResource {
+        .module("Waiting for “\(title)” to finish.", comment: "Shown on a step the user opened while another step is still running. The variable is that step's title.")
+    }
     static func failure(message: String) -> LocalizedStringResource {
         .module("This step didn't finish: \(message)", comment: "Shown under a failed step. The variable is the reason, which comes from the system and is not translated.")
     }

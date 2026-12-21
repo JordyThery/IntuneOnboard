@@ -42,8 +42,10 @@
 - A Mac whose preflight failed three times can be retried: **Retry failed
   items** is now offered after preflight failures too, over Setup Assistant
   next to **Continue anyway** and at login. A retry checks preflight and
-  sets the device name again before running the items. Before, such a Mac
-  was never provisioned until an administrator ran `reset --device`.
+  sets the device name again before running the items. If that check fails
+  again, the window shows the result straight away and the button can be
+  pressed again. Before, such a Mac was never provisioned until an
+  administrator ran `reset --device`.
 - Preflight failures less than 30 seconds apart count as one attempt, so a
   network that is still coming up after a restart no longer uses up all
   three attempts within half a minute.
@@ -54,6 +56,17 @@
 - A wallpaper download or a demotion is no longer cut off when the service
   stops five seconds after starting. Both now have a time limit, so a step
   can no longer show its spinner forever.
+- A `demoteUser` step whose request got no answer from the background
+  service is checked again: an account that is now a standard account counts
+  as demoted. The message shown when the service does not answer is now in
+  the user's language. Reported by
+  [@peterwreiber](https://github.com/peterwreiber).
+- A step that failed but is now done on the Mac is recorded as done, so the
+  step, the "x of y done" count, `user.json` and the completion marker agree.
+  This applies to `demoteUser`, `wallpaper`, and `open` steps with
+  `validatePath`; other steps keep their failure. Before, such a step could
+  show a check mark and an error at the same time and keep the guide from
+  completing. Reported by [@peterwreiber](https://github.com/peterwreiber).
 - Setup could stop indefinitely when a helper program finished very
   quickly. This affected provisioning items as well as onboarding steps.
 - In the onboarding guide, Continue on a required step that is not done
@@ -88,8 +101,19 @@
   did.
 - A Dock step that waits for apps (`waitForItemsTimeout`) shows which apps it
   waits for and the time left, for example "Waiting for Microsoft Edge…
-  4:30". Only the step that is running shows a spinner. Reported by
+  4:30". Only the step that is running shows a spinner. **Don't Wait**, or
+  Continue, ends the wait and sets up the Dock with the apps that are
+  installed; Continue then moves on. Before, the window offered nothing to
+  do until the wait was over. Reported by
   [@peterwreiber](https://github.com/peterwreiber).
+- While a step runs, another step that the user opens says which step it is
+  waiting for, and an automatic demotion opened meanwhile starts once that
+  step has finished. Reported by
+  [@peterwreiber](https://github.com/peterwreiber).
+- When setup cannot start because a required address cannot be reached, the
+  window names it, for example "Couldn't reach login.microsoftonline.com.
+  Check the network connection.", over Setup Assistant and at login.
+  Reported by [@peterwreiber](https://github.com/peterwreiber).
 - If setup over Setup Assistant makes no progress for longer than the
   running item's `timeout` plus two minutes, the window says that setup is
   taking longer than expected and offers **Continue anyway**.
@@ -100,7 +124,8 @@
   and is stored as done once its `validatePath` exists. Reported by
   [@peterwreiber](https://github.com/peterwreiber).
 - The documentation notes that a demoted account loses Remote Login (SSH)
-  when Remote Login is limited to administrators. Reported by
+  when Remote Login is limited to administrators, and that an automatic
+  `demoteUser` step also starts when the user arrives there with Continue. Reported by
   [@peterwreiber](https://github.com/peterwreiber).
 
 ## 1.3.0 — 2026-12-08

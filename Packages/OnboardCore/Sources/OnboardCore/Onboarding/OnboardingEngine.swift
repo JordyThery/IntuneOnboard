@@ -81,6 +81,23 @@ public actor OnboardingEngine {
                 persist()
             }
 
+            // A failed step that the system now shows as done, for step
+            // types whose result is measured reliably: the measured state
+            // wins, so the card, the count, user.json and the marker agree.
+            // For example, a demotion whose reply was lost while the account
+            // did become a standard account.
+            if status == .completed, let failed = record, failed.outcome == .failed,
+               OnboardingDerivation.measuresResultReliably(item) {
+                record = ItemRecord(outcome: .success, status: .done)
+                state.items[item.id] = record
+                persist()
+                OnboardLog.app.notice("""
+                onboarding \(item.id, privacy: .public): recorded as failed\
+                \(failed.message.map { " (" + $0 + ")" } ?? "", privacy: .public), \
+                but the system shows it done — recorded as done
+                """)
+            }
+
             // An opened app or page that the user has now finished (its
             // `validatePath` exists) is stored as done, not as waiting.
             if status == .completed, let opened = record,
