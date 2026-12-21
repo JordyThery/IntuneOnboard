@@ -303,6 +303,15 @@ public struct ProvisioningView: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
+                // Plain, selectable text: never a link (see supportAddress).
+                if let address = display.header.supportAddress {
+                    Text(verbatim: address)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                }
             }
 
             if display.isStalled, presentation == .kiosk {

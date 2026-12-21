@@ -24,16 +24,20 @@
 					<string>LabelPrefix</string>
 					<key>RuleValue</key>
 					<string>be.jordythery.intuneonboard</string>
+					<key>TeamIdentifier</key>
+					<string>K3LQ9NPBMG</string>
 					<key>Comment</key>
-					<string>Covers the root daemon and the user agent in one rule: be.jordythery.intuneonboard.daemon and .agent.</string>
+					<string>Covers the root daemon and the user agent in one rule: be.jordythery.intuneonboard.daemon and .agent. Only when signed by the Intune Onboard release Team ID; change it if you sign your own build.</string>
 				</dict>
 				<dict>
 					<key>RuleType</key>
 					<string>BundleIdentifier</string>
 					<key>RuleValue</key>
 					<string>be.jordythery.intuneonboard</string>
+					<key>TeamIdentifier</key>
+					<string>K3LQ9NPBMG</string>
 					<key>Comment</key>
-					<string>The app itself, for the case where it registers as a login item rather than being started by an agent.</string>
+					<string>The app itself, for the case where it registers as a login item rather than being started by an agent. Same Team ID condition.</string>
 				</dict>
 			</array>
 		</dict>

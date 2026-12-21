@@ -130,6 +130,16 @@ public struct ProvisioningDisplay: Equatable, Sendable {
             self.supportURL = supportURL
             self.help = help
         }
+
+        /// `supportURL` as text to read or copy, without "https://": shown,
+        /// never opened, so nothing launches a browser over Setup Assistant.
+        public var supportAddress: String? {
+            guard let supportURL, let host = supportURL.host() else { return nil }
+            var address = host + supportURL.path(percentEncoded: false)
+            if let query = supportURL.query() { address += "?" + query }
+            while address.hasSuffix("/") { address.removeLast() }
+            return address
+        }
     }
 
     public let phase: Phase

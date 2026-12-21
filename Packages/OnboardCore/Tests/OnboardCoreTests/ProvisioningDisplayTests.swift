@@ -224,3 +224,25 @@ import Testing
         #expect(!ProvisioningDisplay.Phase.connecting.isFinished)
     }
 }
+
+@Suite struct SupportAddressTests {
+    private func address(_ url: String?) -> String? {
+        ProvisioningDisplay.Header(supportURL: url.flatMap { URL(string: $0) }).supportAddress
+    }
+
+    /// supportURL is shown as text without the scheme, never as a link.
+    @Test func supportURLIsShownAsReadableText() {
+        #expect(address("https://example.com/support") == "example.com/support")
+        #expect(address("https://help.example.com/") == "help.example.com")
+        #expect(address("https://example.com/it%20desk?site=gent") == "example.com/it desk?site=gent")
+        #expect(address(nil) == nil)
+    }
+
+    @Test func theConfiguredURLReachesTheHeader() {
+        let configuration = Configuration(organization: .init(
+            name: "Contoso", supportURL: URL(string: "https://example.com/support")
+        ))
+        let display = ProvisioningDisplay.make(configuration: configuration, snapshot: nil)
+        #expect(display.header.supportAddress == "example.com/support")
+    }
+}
