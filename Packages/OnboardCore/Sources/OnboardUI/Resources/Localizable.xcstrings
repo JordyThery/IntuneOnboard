@@ -632,7 +632,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Verifico questo Mac…"
+            "value" : "Verifica di questo Mac in corso…"
           }
         },
         "nl" : {
@@ -643,8 +643,8 @@
         },
         "sv" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kontrollerar din Mac…"
+            "state" : "machine_translated",
+            "value" : "Kontrollerar den här datorn…"
           }
         }
       }
@@ -1112,7 +1112,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Mi connetto al servizio di onboarding…"
+            "value" : "Connessione al servizio di onboarding…"
           }
         },
         "nl" : {
@@ -2221,8 +2221,8 @@
         },
         "sv" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Testkörning – ingenting ändras på din Mac."
+            "state" : "machine_translated",
+            "value" : "Testkörning – ingenting ändras på den här datorn."
           }
         }
       }
@@ -2810,7 +2810,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Speicher"
+            "value" : "Arbeitsspeicher"
           }
         },
         "en" : {
@@ -4087,14 +4087,14 @@
         },
         "nl" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Installatie kan niet starten op deze Mac"
+            "state" : "machine_translated",
+            "value" : "Het instellen kan niet starten op deze Mac"
           }
         },
         "sv" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Konfigurationen kan inte starta på din Mac"
+            "state" : "machine_translated",
+            "value" : "Konfigurationen kan inte starta på den här datorn"
           }
         }
       }
@@ -4135,8 +4135,8 @@
         },
         "nl" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Installatie voltooid met problemen"
+            "state" : "machine_translated",
+            "value" : "Het instellen is voltooid met problemen"
           }
         },
         "sv" : {
@@ -4525,8 +4525,8 @@
         },
         "sv" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apparna för det här steget är inte installerade på din Mac."
+            "state" : "machine_translated",
+            "value" : "Apparna för det här steget är inte installerade på den här datorn."
           }
         }
       }
