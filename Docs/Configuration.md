@@ -56,7 +56,7 @@ Italian, following the Mac's language. Include an `en` entry in every localized 
 | `installomator` | dict | — | [Below](#installomator). |
 | `provisioning` | dict | — | [Below](#provisioning). |
 | `onboarding` | dict | — | [Below](#onboarding). |
-| `logging` | dict | — | `maxFileSizeMB` (int, `10`), `keepArchives` (int, `3`). |
+| `logging` | dict | — | `maxFileSizeMB` (int, `10`, 1–1024), `keepArchives` (int, `3`, 0–100). See [number ranges](#number-ranges). |
 
 ## `existingMacs`
 
@@ -100,7 +100,7 @@ Mac, and shows that it is waiting.
 | `logo` | icon | — | Window header. |
 | `accentColor` | string | system blue | `#RRGGBB`. |
 | `supportText` | localized | — | Shown when provisioning fails. |
-| `supportURL` | URL | — | |
+| `supportURL` | URL | — | Shown as plain text under `supportText` when provisioning fails, without `https://`. It can be selected but is never opened, so no browser starts over Setup Assistant. |
 | `help` | dict | — | Adds a help button. Keys: `title` (localized), `message` (localized, Markdown), `url` (URL, shown as a QR code). |
 
 ```xml
@@ -134,7 +134,7 @@ installed.
 |---|---|---|---|
 | `requiredURLs` | [URL] | `[]` | Provisioning stops if any is unreachable (exit 13). |
 | `warnURLs` | [URL] | `[]` | Logged only. |
-| `timeoutSeconds` | int | `30` | Per URL. |
+| `timeoutSeconds` | int | `30` | Per URL. 1–300. |
 
 ## `installomator`
 
@@ -226,7 +226,7 @@ unchanged.
 | `title`, `message` | localized | — | |
 | `launchOnCompletion` | string | — | App path, `bundleid:` or URL, opened when the user presses Done. |
 | `hideOtherApps` | bool | `true` | Hides other apps once, at launch. |
-| `allowQuit` | bool | `true` | `false` disables quitting, closing and minimizing until all steps are done. |
+| `allowQuit` | bool | `true` | `false` disables quitting, closing and minimizing until all steps are done. Logging out, restarting and shutting down still go through; the guide opens again at the next login. |
 | `windowPosition` | string | `center` | `center` or `focus`. `focus` covers every screen behind the window. |
 | `background` | icon | current wallpaper | Backdrop for `focus`. |
 | `blur` | bool | `false` | Blurs the `focus` backdrop. |
@@ -246,7 +246,7 @@ removed when all steps are done. Preview with
 | `icon` | icon | per kind | |
 | `required` | bool | `true` | A failure withholds the completion marker. Onboarding: the step cannot be skipped. |
 | `enabled` | bool | `true` | Disabled items are skipped. |
-| `timeout` | int | per kind | Seconds. Used by provisioning items; accepted on onboarding items but has no effect there. |
+| `timeout` | int | per kind | Seconds, 1–86400. Used by provisioning items; accepted on onboarding items but has no effect there. |
 | `validatePath` | string | — | Must exist after the item succeeds, or it fails. |
 
 Onboarding items also accept `mode` (`automatic` or `interactive`) and
@@ -285,7 +285,7 @@ Timeout 1800.
 
 | Key | Type | Notes |
 |---|---|---|
-| `label` | string | Required. |
+| `label` | string | Required. Letters, digits, `_` and `-` only, like every Installomator label. |
 | `options` | [string] | Added after `defaultOptions`; same rules. |
 
 ### `script`
@@ -294,7 +294,7 @@ Timeout 1800.
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
-| `script` or `path` | string | one required | `path` must be a regular file owned by root and not writable by group or others. |
+| `script` or `path` | string | one required | `path` must be a regular file owned by root and not writable by group or others. Every folder above it must be too; otherwise the item fails when it would run, and the profile still loads with a warning. |
 | `interpreter` | string | `/bin/zsh` | `/bin/zsh` or `/bin/bash`. |
 | `arguments` | [string] | `[]` | |
 | `successExitCodes` | [int] | `[0]` | |
@@ -307,7 +307,7 @@ temporary directory; `$0` is that copy's path.
 
 | Key | Type | Notes |
 |---|---|---|
-| `seconds` | int | Required. Also the timeout. |
+| `seconds` | int | Required, at least 1; at most 3600. Also the timeout. |
 | `message` | localized | |
 
 ### `awaitPath`
@@ -331,7 +331,7 @@ Informational. Completes when viewed.
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
-| `source` | path or URL, or an array | required | URLs are downloaded to `/Library/Application Support/IntuneOnboard/`. |
+| `source` | path or URL, or an array | required | URLs are downloaded to `/Library/Application Support/IntuneOnboard/wallpaper/`. The file name keeps only letters, digits, `.`, `_` and `-` from the URL. |
 | `sha256` | string | — | Verified after download. Only with a single source. |
 | `allowKeepExisting` | bool | `false` | Offers keeping the current wallpaper. |
 
@@ -343,7 +343,7 @@ A local `source` that does not exist is skipped.
 |---|---|---|---|
 | `dockStrategy` | `keep`, `add` or `replace`, or an array | `add` | An array shows the options with a preview. |
 | `items` | [string] | `[]` | Paths or `bundleid:`. Missing apps are skipped. |
-| `waitForItemsTimeout` | int | `0` | Seconds to wait for listed apps to be installed. |
+| `waitForItemsTimeout` | int | `0` | Seconds to wait for listed apps to be installed, 0–3600. |
 | `restartDock` | bool | `true` | |
 
 ### `defaultApps`
@@ -369,7 +369,9 @@ skipped.
 
 ### `demoteUser`
 
-Removes the signed-in user from the admin group.
+Removes the user whose guide runs the step from the admin group. With fast
+user switching that is the guide's own user, not whoever is at the screen.
+Root and system accounts are never demoted.
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
@@ -377,6 +379,25 @@ Removes the signed-in user from the admin group.
 
 A demoted account loses Remote Login (SSH) when Remote Login is limited to
 administrators.
+
+## Number ranges
+
+Numbers are kept within these limits. A value outside them is set to the
+nearest limit, and `onboard.log` and `onboardd validate-config` show a
+warning that names the key, the value and the limit used, for example
+`network.timeoutSeconds is 0; using the minimum 1 (allowed 1–300)`. The
+profile still loads. A negative number, or a value that is not a number, is
+a profile error.
+
+| Key | Range |
+|---|---|
+| `network.timeoutSeconds` | 1–300 |
+| `logging.maxFileSizeMB` | 1–1024 |
+| `logging.keepArchives` | 0–100 |
+| `timeout` (items) | 1–86400 |
+| `wait` `seconds` | 1–3600 (0 is a profile error, as before) |
+| `dock` `waitForItemsTimeout` | 0–3600 |
+| `existingMacs.setupOlderThanHours` | 1–8760 (outside it: a profile error, as before) |
 
 ## Exit codes
 

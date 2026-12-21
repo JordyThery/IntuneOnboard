@@ -96,8 +96,19 @@ public enum ConfigValidator {
         if attributes.permissions & 0o022 != 0 {
             errors.append(ConfigError(path: path, kind: .scriptPathInsecure(scriptPath, reason: "group/world-writable")))
         }
-        if let folder = insecureFolder(above: scriptPath, fileChecks: fileChecks) {
-            errors.append(ConfigError(path: path, kind: .scriptPathInsecure(scriptPath, reason: folder)))
+    }
+
+    /// Problems that do not reject the profile. A script whose folder is
+    /// not root-only is refused when it would run (`ScriptAction`), but the
+    /// profile still loads: a profile that worked before this check keeps
+    /// provisioning its other items.
+    public static func warnings(for configuration: Configuration, fileChecks: FileChecks = .live) -> [String] {
+        (configuration.provisioning?.items ?? []).enumerated().compactMap { index, item in
+            guard case .script(let spec) = item.kind, case .path(let scriptPath) = spec.source,
+                  fileChecks.attributesOfItem(scriptPath) != nil,
+                  let folder = insecureFolder(above: scriptPath, fileChecks: fileChecks)
+            else { return nil }
+            return "provisioning.items[\(index)].path \(scriptPath): \(folder) — the script will not run"
         }
     }
 

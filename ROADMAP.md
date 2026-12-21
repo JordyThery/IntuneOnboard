@@ -29,6 +29,25 @@ Planned for the next release:
     example right after a restart, before the network is up) is not shown to
     the user as a failure.
 
+Later:
+
+- **Installomator from a release:** vendor a tagged Installomator release
+  instead of a snapshot of `main`, and check the helper packages' signatures
+  (dockutil, desktoppr, utiluti) before extracting them.
+- **No hot-linked logos:** the starter profile and `--demo` load Microsoft
+  logos from Wikimedia; use `bundleid:` icons or SF Symbols instead.
+- **Script output in the logs:** the logs are readable by every user on the
+  Mac and contain all script output; say in the documentation that scripts
+  must not print secrets.
+- **Kiosk mode only for Setup Assistant:** `--mode setup-assistant` can be
+  started by any user and shows a window that cannot be quit (⌃⌥⌘Q still
+  works); start it only for `_mbsetupuser`.
+- **Clean log lines from the app:** item ids that the app reports with
+  Continue anyway are written to `onboard.log` as received; strip line
+  breaks.
+- **Signing as a separate step:** `build-pkg.sh` signs and notarizes when the
+  variables are set; make that an explicit, separate step.
+
 Maybe later:
 
 - Waiting for apps Intune deploys itself.

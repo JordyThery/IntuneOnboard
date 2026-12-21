@@ -67,7 +67,8 @@ sudo "$ONBOARDD" status --json   # per-item detail
 Press **⌘L** in the app for the log panel. It has tabs for Intune Onboard,
 Installomator, the macOS installer and Intune, and **Export…** copies them, with
 recent MDM log entries, to `/Users/Shared`. During Setup Assistant it is the
-only way to view logs.
+only way to view logs. There the export does not open Finder; the panel shows
+the folder's name instead, and links in the help message are not opened.
 
 Script output is logged line by line, prefixed with the item id:
 

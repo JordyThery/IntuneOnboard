@@ -71,10 +71,15 @@ import Testing
         #expect(ConfigValidator.insecureFolder(above: script, fileChecks: checks("/Library/Contoso/Scripts", owner: 501, permissions: 0o755))
                 == "folder /Library/Contoso/Scripts is not owned by root")
 
+        // Not a profile error, so a profile that worked before keeps
+        // loading; a warning says the script will not run.
         let configuration = Configuration(provisioning: .init(items: [
             ProvisioningItem(id: "s", kind: .script(.init(source: .path(script)))),
         ]))
-        let errors = ConfigValidator.validate(configuration, fileChecks: checks("/Library/Contoso", owner: 0, permissions: 0o775))
-        #expect(errors.contains { if case .scriptPathInsecure(_, let reason) = $0.kind { reason.contains("/Library/Contoso ") } else { false } })
+        let adminWritable = checks("/Library/Contoso", owner: 0, permissions: 0o775)
+        #expect(ConfigValidator.validate(configuration, fileChecks: adminWritable).isEmpty)
+        #expect(ConfigValidator.warnings(for: configuration, fileChecks: adminWritable)
+                == ["provisioning.items[0].path \(script): folder /Library/Contoso is group/world-writable — the script will not run"])
+        #expect(ConfigValidator.warnings(for: configuration, fileChecks: rootOwnedChecks).isEmpty)
     }
 }

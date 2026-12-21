@@ -85,6 +85,34 @@
   `IntuneOnboardLogs-20261221-003641`. Before, the name had a colon between
   the hour and the minutes, which Finder shows as a slash and some file
   systems and archive tools reject.
+- `demoteUser` now demotes the user whose guide runs the step. Before, with
+  fast user switching, it demoted whoever was at the screen.
+- A damaged `device.json` no longer makes a finished Mac provision again, or
+  an unfinished Mac count as an existing one. Provisioning stops, the window
+  shows that setup can't start, and `onboard.log` says to restore the file
+  or run `onboardd reset --device`.
+- When no settings profile arrives within ten minutes during Setup
+  Assistant, **Continue anyway** stays available. Before, the window could
+  start another ten-minute wait and hide the button.
+- With `allowQuit: false`, logging out, restarting and shutting down are no
+  longer blocked; only Quit is. The guide opens again at the next login. The
+  window over Setup Assistant also gives way to a restart or shutdown.
+- The app no longer starts inside Setup Assistant's own account, and an
+  installation during Setup Assistant no longer starts the login item there.
+- An icon that could not be downloaded because the network was not up yet
+  is tried again, every 15 seconds up to five times.
+- Over Setup Assistant, exporting logs no longer opens Finder (the log panel
+  shows the folder's name instead), and links in the help message are not
+  opened.
+- With Keyboard navigation on, Space presses the focused button, such as
+  **Retry failed items**, instead of showing the barcode.
+- Onboarding steps can be opened from the keyboard and with VoiceOver, and
+  the controls inside an open step are reached one by one. The wallpaper
+  thumbnails, the log export button and the help button have VoiceOver
+  labels.
+- `organization.supportURL` is now shown, as plain text under the support
+  text when provisioning fails.
+- Translation fixes in German, Dutch, Swedish and Italian.
 - An onboarding step or provisioning item without a `title` now shows a
   built-in title in the user's language, such as "Wallpaper", "Dock" or
   "App installation", instead of its `id`. Onboarding steps without a
@@ -94,6 +122,20 @@
 
 ### Changed
 
+- Numbers in the settings profile are kept within documented ranges. A value
+  outside its range is set to the nearest limit, with a warning in
+  `onboard.log` and from `onboardd validate-config`; the profile still
+  loads. A negative number stays an error.
+- An Installomator `label` may only contain letters, digits, `_` and `-`.
+- A `script` given by `path` runs only when every folder above it is owned by
+  root and not writable by group or others. Otherwise the item fails with
+  that reason; the rest of the profile still runs.
+- A downloaded wallpaper's file name keeps only letters, digits, `.`, `_`
+  and `-` from its URL.
+- `onboardd status` and `reset --user` no longer follow symbolic links
+  inside the user's home folder.
+- `managed-login-items.mobileconfig` approves the launchd jobs and the app
+  only when they are signed with the release Team ID.
 - `reset --device` and `reset --user` now record the reset, with the time, in
   `onboard.log`, so a provisioning run that follows a reset shows its cause.
 - Continue in the onboarding guide now also works on an unfinished optional
