@@ -10,6 +10,11 @@ struct PlistDecoder {
         private(set) var errors: [ConfigError] = []
         func add(_ error: ConfigError) { errors.append(error) }
 
+        /// Problems that do not reject the profile, such as a number
+        /// clamped to its range.
+        private(set) var warnings: [String] = []
+        func warn(_ warning: String) { warnings.append(warning) }
+
         /// Keys present in each node and keys read from it, for reporting
         /// unknown keys.
         private var keysPresent: [String: Set<String>] = [:]
@@ -85,6 +90,25 @@ struct PlistDecoder {
 
     func string(_ key: String) -> String? { value(key, as: String.self, expected: "string") }
     func int(_ key: String) -> Int? { value(key, as: Int.self, expected: "integer") }
+
+    /// An integer kept within `range`. A negative number is an error (it
+    /// cannot be meant); any other value outside the range is clamped to
+    /// the nearest limit with a warning, so a profile that worked before
+    /// ranges existed keeps working. nil when the key is absent or wrong.
+    func int(_ key: String, clampedTo range: ClosedRange<Int>) -> Int? {
+        guard let raw = int(key) else { return nil }
+        if raw < 0 {
+            errors.add(ConfigError(path: "\(path).\(key)", kind: .invalidValue("must not be negative")))
+            return nil
+        }
+        let clamped = min(max(raw, range.lowerBound), range.upperBound)
+        if clamped != raw {
+            let limit = raw < range.lowerBound ? "minimum" : "maximum"
+            let name = "\(path).\(key)".replacingOccurrences(of: "config.", with: "", options: .anchored)
+            errors.warn("\(name) is \(raw); using the \(limit) \(clamped) (allowed \(range.lowerBound)–\(range.upperBound))")
+        }
+        return clamped
+    }
     func bool(_ key: String) -> Bool? { value(key, as: Bool.self, expected: "boolean") }
     func stringArray(_ key: String) -> [String]? { value(key, as: [String].self, expected: "array of strings") }
     func stringDict(_ key: String) -> [String: String]? { value(key, as: [String: String].self, expected: "dictionary of strings") }

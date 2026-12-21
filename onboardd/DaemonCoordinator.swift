@@ -188,6 +188,9 @@ actor DaemonCoordinator {
         }
         self.configuration = configuration
         rebuildSinks(logging: configuration.logging)
+        for warning in configuration.warnings {
+            log("configuration: \(warning)")
+        }
 
         // A Mac set up before the rollout is marked finished instead (`existingMacs`).
         if ExistingMac.applies(

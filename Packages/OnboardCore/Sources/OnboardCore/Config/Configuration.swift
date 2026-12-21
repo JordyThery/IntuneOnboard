@@ -183,6 +183,10 @@ public struct Configuration: Equatable, Sendable {
     public let provisioning: Provisioning?
     public let onboarding: Onboarding?
     public let logging: Logging
+    /// Problems that did not reject the profile (numbers clamped to their
+    /// range). The daemon writes them to onboard.log; validate-config
+    /// prints them.
+    public internal(set) var warnings: [String] = []
 
     public init(
         schemaVersion: Int = Configuration.supportedSchemaVersion,

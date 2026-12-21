@@ -37,6 +37,9 @@ struct ValidateConfig: ParsableCommand {
             let provisioningCount = configuration.provisioning?.items.count ?? 0
             let onboardingCount = configuration.onboarding?.items.count ?? 0
             print("OK — schemaVersion \(configuration.schemaVersion), \(provisioningCount) provisioning item(s), \(onboardingCount) onboarding item(s)")
+            for warning in configuration.warnings {
+                print("warning: \(warning)")
+            }
         } catch let error as ConfigLoadError {
             print(error.description)
             throw ArgumentParser.ExitCode(1)
