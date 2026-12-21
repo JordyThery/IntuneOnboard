@@ -68,6 +68,10 @@
   launch instead of staying "running", and a skipped step that later runs is
   no longer listed as skipped. Reported by
   [@peterwreiber](https://github.com/peterwreiber).
+- Exported logs go into a folder named like
+  `IntuneOnboardLogs-20261221-003641`. Before, the name had a colon between
+  the hour and the minutes, which Finder shows as a slash and some file
+  systems and archive tools reject.
 
 ### Changed
 

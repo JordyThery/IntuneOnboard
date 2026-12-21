@@ -521,6 +521,30 @@ private struct FailingRunner: ProcessRunning {
         #expect(try String(contentsOf: copied, encoding: .utf8) == "hello from the onboarding log")
     }
 
+    /// The folder name is yyyyMMdd-HHmmss with no colon, which Finder shows
+    /// as a slash and some file systems and archive tools reject.
+    @Test func exportFolderNameHasNoColon() throws {
+        let parent = URL(filePath: NSTemporaryDirectory())
+            .appending(path: "export-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: parent) }
+
+        var components = DateComponents()
+        components.calendar = .current
+        components.timeZone = .current
+        components.year = 2026
+        components.month = 12
+        components.day = 21
+        components.hour = 0
+        components.minute = 36
+        components.second = 41
+        let now = try #require(components.date)
+
+        let folder = try LogInspection.export([], to: parent, now: now)
+        #expect(!folder.lastPathComponent.contains(":"))
+        #expect(folder.lastPathComponent == "IntuneOnboardLogs-20261221-003641")
+    }
+
     /// Export copies a file shared by several tabs once.
     @Test func exportDeduplicatesSharedPaths() throws {
         let source = try temporaryFile("shared")
