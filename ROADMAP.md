@@ -45,6 +45,10 @@ Later:
 - **Clean log lines from the app:** item ids that the app reports with
   Continue anyway are written to `onboard.log` as received; strip line
   breaks.
+- **Unit tests for the daemon's own code:** `DaemonCoordinator` has none
+  today. Start with the Retry run claim (two Retry requests at the same
+  moment start one run), then the stop on an unreadable `device.json` and
+  the expired configuration wait over Setup Assistant.
 - **Signing as a separate step:** `build-pkg.sh` signs and notarizes when the
   variables are set; make that an explicit, separate step.
 

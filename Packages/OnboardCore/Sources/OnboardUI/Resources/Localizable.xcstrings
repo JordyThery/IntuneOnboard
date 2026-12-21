@@ -4087,8 +4087,8 @@
         },
         "nl" : {
           "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Het instellen kan niet starten op deze Mac"
+            "state" : "translated",
+            "value" : "Deze Mac kan niet ingesteld worden"
           }
         },
         "sv" : {
@@ -4135,8 +4135,8 @@
         },
         "nl" : {
           "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Het instellen is voltooid met problemen"
+            "state" : "translated",
+            "value" : "Instellen voltooid, met problemen"
           }
         },
         "sv" : {
