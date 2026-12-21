@@ -263,6 +263,9 @@ private let dock = OnboardingItem.Kind.dock(.init(strategies: [.add], items: [])
         let model = model(actions: actions, system: system)
         model.start(pollInterval: .seconds(3600))
         for _ in 0..<200 where model.steps.isEmpty { try? await Task.sleep(for: .milliseconds(10)) }
+        // Opening the step can start the automatic demotion by itself; a
+        // press during that run is ignored, so wait for it to finish.
+        for _ in 0..<200 where model.isWorking { try? await Task.sleep(for: .milliseconds(10)) }
         await model.perform(stepID: "demote")
         #expect(model.hasFailedThisSession("demote"))
         #expect(!model.runsAutomatically(model.steps[0]), "not run again by itself in this session")

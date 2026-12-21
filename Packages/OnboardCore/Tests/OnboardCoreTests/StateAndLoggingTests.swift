@@ -63,6 +63,42 @@ import Testing
         // The next load finds no state.
         #expect(try store.loadDeviceState() == nil)
     }
+
+    /// A damaged device.json makes the state unknown, also at every later
+    /// daemon start, so a finished Mac is not provisioned again and an
+    /// unfinished one is not classified as existing.
+    @Test func damagedDeviceStateStaysUnreadableUntilReset() throws {
+        let store = try makeStore()
+        defer { try? store.reset() }
+        #expect(store.checkDeviceState() == .absent)
+
+        try FileManager.default.createDirectory(at: store.stateDirectory, withIntermediateDirectories: true)
+        try Data("{not json".utf8).write(to: store.deviceStateURL)
+        #expect(store.checkDeviceState() == .unreadable)
+        #expect(store.checkDeviceState() == .unreadable, "the next start still knows")
+
+        try store.resetDevice()
+        guard case .readable(let state) = store.checkDeviceState() else {
+            Issue.record("reset --device leaves a readable state")
+            return
+        }
+        #expect(state.completedAt == nil)
+    }
+
+    /// A file restored by hand is used, even with the damaged copy beside it.
+    @Test func restoredDeviceStateIsReadAgain() throws {
+        let store = try makeStore()
+        defer { try? store.reset() }
+        try FileManager.default.createDirectory(at: store.stateDirectory, withIntermediateDirectories: true)
+        try Data("{not json".utf8).write(to: store.corruptDeviceStateURL)
+        #expect(store.checkDeviceState() == .unreadable)
+        try store.saveDeviceState(DeviceState(completedAt: .now))
+        guard case .readable(let state) = store.checkDeviceState() else {
+            Issue.record("expected the restored state")
+            return
+        }
+        #expect(state.completedAt != nil)
+    }
 }
 
 @Suite struct RotatingFileSinkTests {

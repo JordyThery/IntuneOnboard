@@ -10,6 +10,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         guard case .user = LaunchArguments.current.mode else { return }
 
+        guard UserSessionGate.userModeMayRun(accountName: NSUserName()) else {
+            OnboardLog.app.notice("user mode started for \(NSUserName(), privacy: .public) — not a user session; exiting")
+            exit(EXIT_SUCCESS)
+        }
+
         let configuration = try? ConfigLoader.load()
         let deviceState = (try? StateStore().loadDeviceState()) ?? nil
         // Checked here too: at install the agent can start before the daemon decides.

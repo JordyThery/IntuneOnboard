@@ -47,6 +47,14 @@ public enum ProvisioningNews: Equatable, Sendable {
 /// login. Outstanding onboarding always shows; provisioning shows only when it
 /// has something new to report.
 public enum UserSessionGate {
+    /// The login-time app (`--mode user`) runs only for real users. If the
+    /// agent loads for Setup Assistant's own account, the app must not show
+    /// the guide there or write that account's state; the window over Setup
+    /// Assistant is the daemon's `--mode setup-assistant` launch.
+    public static func userModeMayRun(accountName: String) -> Bool {
+        ConsoleUser(name: accountName, uid: 0, gid: 0).isRealUser
+    }
+
     /// - Parameters:
     ///   - deviceCompleted: the completion marker exists.
     ///   - hasOutstandingUserWork: onboarding steps remain.

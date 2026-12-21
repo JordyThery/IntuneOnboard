@@ -202,6 +202,26 @@ import Testing
         #expect(try store.loadSetupAssistantSession() == nil)
     }
 
+    /// Once the wait for a configuration has run out over Setup Assistant,
+    /// a daemon started by the window's next poll reports that at once
+    /// instead of waiting ten more minutes. At login it waits again.
+    @Test func anExpiredConfigWaitIsNotRepeatedDuringSetupAssistant() throws {
+        #expect(!SetupAssistantSession().skipsConfigWait(consoleIsSetupAssistant: true))
+        let expired = SetupAssistantSession(configWaitExpiredAt: .now)
+        #expect(expired.skipsConfigWait(consoleIsSetupAssistant: true))
+        #expect(!expired.skipsConfigWait(consoleIsSetupAssistant: false))
+
+        // Stored across daemon starts; a file from test4 still decodes.
+        let store = makeStore()
+        defer { try? store.reset() }
+        try store.saveSetupAssistantSession(expired)
+        #expect(try store.loadSetupAssistantSession()?.configWaitExpiredAt != nil)
+        try Data(#"{"windowClosedAt":"2026-12-21T10:00:00Z"}"#.utf8).write(to: store.setupAssistantSessionURL)
+        let old = try #require(try store.loadSetupAssistantSession())
+        #expect(old.configWaitExpiredAt == nil)
+        #expect(old.windowClosedAt != nil)
+    }
+
     /// The first failure is recorded; later daemon starts over Setup
     /// Assistant report it instead of running preflight again. At login a
     /// dry run checks again.

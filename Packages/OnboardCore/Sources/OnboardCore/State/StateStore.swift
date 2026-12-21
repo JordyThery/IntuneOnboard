@@ -116,11 +116,28 @@ public struct SetupAssistantSession: Codable, Equatable, Sendable {
     /// A dry run's preflight failed during Setup Assistant. It is not run
     /// again automatically until a user has logged in.
     public var dryRunPreflightFailedAt: Date?
+    /// The ten-minute wait for a configuration ran out during Setup
+    /// Assistant. A later daemon start there reports that at once instead
+    /// of waiting again, so Continue anyway stays on screen.
+    public var configWaitExpiredAt: Date?
 
-    public init(windowClosedAt: Date? = nil, dryRunPreflightFailedAt: Date? = nil, windowClosingAt: Date? = nil) {
+    public init(
+        windowClosedAt: Date? = nil,
+        dryRunPreflightFailedAt: Date? = nil,
+        windowClosingAt: Date? = nil,
+        configWaitExpiredAt: Date? = nil
+    ) {
         self.windowClosedAt = windowClosedAt
         self.dryRunPreflightFailedAt = dryRunPreflightFailedAt
         self.windowClosingAt = windowClosingAt
+        self.configWaitExpiredAt = configWaitExpiredAt
+    }
+
+    /// Whether a daemon start without a configuration reports the expired
+    /// wait instead of waiting again. Only during Setup Assistant: at login
+    /// the daemon waits again.
+    public func skipsConfigWait(consoleIsSetupAssistant: Bool) -> Bool {
+        consoleIsSetupAssistant && configWaitExpiredAt != nil
     }
 
     /// Whether the daemon may launch the window into Setup Assistant.
@@ -194,6 +211,31 @@ public struct StateStore: Sendable {
         try load(DeviceState.self, from: deviceStateURL)
     }
 
+    /// What the daemon knows about this Mac before it decides anything.
+    public enum DeviceStateCheck: Equatable, Sendable {
+        /// No device state: a Mac never provisioned (or reset).
+        case absent
+        case readable(DeviceState)
+        /// `device.json` does not decode, now or at an earlier start (the
+        /// moved-aside `device.json.corrupt` is still there). Whether the
+        /// Mac finished is unknown, so nothing may run or be classified
+        /// until an administrator restores the file or runs `reset --device`.
+        case unreadable
+    }
+
+    public var corruptDeviceStateURL: URL {
+        stateDirectory.appending(path: "device.json.corrupt")
+    }
+
+    public func checkDeviceState() -> DeviceStateCheck {
+        do {
+            if let state = try loadDeviceState() { return .readable(state) }
+        } catch {
+            return .unreadable
+        }
+        return FileManager.default.fileExists(atPath: corruptDeviceStateURL.path) ? .unreadable : .absent
+    }
+
     public func saveDeviceState(_ state: DeviceState) throws {
         try save(state, to: deviceStateURL)
     }
@@ -249,7 +291,7 @@ public struct StateStore: Sendable {
             OnboardLog.daemon.error("""
             \(url.lastPathComponent, privacy: .public) exists but does not decode \
             (\(error.localizedDescription, privacy: .public)) — moved aside as \
-            \(quarantined.lastPathComponent, privacy: .public); starting from blank state
+            \(quarantined.lastPathComponent, privacy: .public)
             """)
             throw error
         }

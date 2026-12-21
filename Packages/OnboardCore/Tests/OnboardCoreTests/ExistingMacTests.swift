@@ -138,3 +138,13 @@ import Testing
         #expect(!UserSessionGate.shouldPresent(deviceCompleted: true, provisioning: .nothing))
     }
 }
+
+@Suite struct UserModeAccountTests {
+    /// The login-time app never runs inside Setup Assistant's own account.
+    @Test func userModeRunsOnlyForRealUsers() {
+        #expect(UserSessionGate.userModeMayRun(accountName: "alex"))
+        #expect(!UserSessionGate.userModeMayRun(accountName: "_mbsetupuser"))
+        #expect(!UserSessionGate.userModeMayRun(accountName: "root"))
+        #expect(!UserSessionGate.userModeMayRun(accountName: "loginwindow"))
+    }
+}

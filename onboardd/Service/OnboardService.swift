@@ -8,9 +8,12 @@ import os
 /// these methods on its own queue.
 nonisolated final class OnboardService: NSObject, OnboardServiceProtocol, @unchecked Sendable {
     private let coordinator: DaemonCoordinator
+    /// The connected app's user id, from the connection itself.
+    private let callerUID: uid_t
 
-    init(coordinator: DaemonCoordinator) {
+    init(coordinator: DaemonCoordinator, callerUID: uid_t) {
         self.coordinator = coordinator
+        self.callerUID = callerUID
     }
 
     func fetchProgress(reply: @escaping @Sendable (Data?) -> Void) {
@@ -57,7 +60,7 @@ nonisolated final class OnboardService: NSObject, OnboardServiceProtocol, @unche
     }
 
     /// Created per call, because the configuration can change between calls.
-    /// Item ids and the console user are resolved by the daemon, not the caller.
+    /// Item ids are resolved by the daemon; the user comes from the connection.
     private var rootOperations: OnboardingRootOperations {
         OnboardingRootOperations(loadConfiguration: { try ConfigLoader.load() })
     }
@@ -74,9 +77,10 @@ nonisolated final class OnboardService: NSObject, OnboardServiceProtocol, @unche
 
     func demoteConsoleUser(itemID: String, reply: @escaping @Sendable (Data?) -> Void) {
         let operations = rootOperations
+        let caller = callerUID
         Task {
             let result = await coordinator.whileRootOperationRuns {
-                await operations.demoteConsoleUser(itemID: itemID)
+                await operations.demoteCaller(itemID: itemID, callerUID: caller)
             }
             reply(try? JSONEncoder().encode(result))
         }
@@ -117,7 +121,10 @@ nonisolated final class XPCListener: NSObject, NSXPCListenerDelegate, @unchecked
         }
 
         connection.exportedInterface = NSXPCInterface(with: OnboardServiceProtocol.self)
-        connection.exportedObject = OnboardService(coordinator: coordinator)
+        connection.exportedObject = OnboardService(
+            coordinator: coordinator,
+            callerUID: connection.effectiveUserIdentifier
+        )
         connection.resume()
         return true
     }

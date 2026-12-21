@@ -11,7 +11,10 @@ AGENT_LABEL="be.jordythery.intuneonboard.agent"
 /bin/launchctl bootstrap system "/Library/LaunchDaemons/$DAEMON_LABEL.plist" || true
 
 CONSOLE_UID="$(/usr/bin/stat -f %u /dev/console 2>/dev/null || echo 0)"
-if [[ "$CONSOLE_UID" -gt 0 ]]; then
+CONSOLE_USER="$(/usr/bin/stat -f %Su /dev/console 2>/dev/null || echo root)"
+# Not for Setup Assistant's own account (_mbsetupuser): the daemon opens the
+# window over Setup Assistant itself, and the agent starts at the first real login.
+if [[ "$CONSOLE_UID" -gt 0 && "$CONSOLE_USER" != "_mbsetupuser" ]]; then
     /bin/launchctl bootstrap "gui/$CONSOLE_UID" "/Library/LaunchAgents/$AGENT_LABEL.plist" || true
 fi
 

@@ -22,6 +22,8 @@ actor DaemonCoordinator {
     private var lastRunFailedPreflight = false
     /// `requireADE` excludes this Mac; Retry is refused.
     private var lastRunIneligible = false
+    /// `device.json` could not be read: nothing runs and Retry is refused.
+    private var deviceStateUnreadable = false
     /// Preflight failed in this daemon start. The window over Setup
     /// Assistant is still launched to show it, as before 1.4.0 (60), when
     /// the phase stayed at preflight.
@@ -94,6 +96,18 @@ actor DaemonCoordinator {
     private func performRun() async -> Int32 {
         log("onboardd run starting")
 
+        // Whether this Mac finished is unknown when device.json is damaged:
+        // provisioning again could undo a finished Mac, and existingMacs
+        // could mark a half-provisioned one complete. Stop instead.
+        if store.checkDeviceState() == .unreadable {
+            configuration = try? ConfigLoader.load()
+            deviceStateUnreadable = true
+            log("device.json could not be read (kept as \(store.corruptDeviceStateURL.lastPathComponent)) — not provisioning. Restore the file, or run 'onboardd reset --device' to provision this Mac again.")
+            phase = .finished(ProvisioningEngine.Result(markerWritten: false, failedRequiredIDs: []))
+            publish(state: .preflightFailed, retriesExhausted: true)
+            return ExitCode.completedWithErrors.rawValue
+        }
+
         // A completed Mac stops here, before publishing "waiting", because
         // launchd starts the daemon again on every XPC connection.
         if isDeviceComplete() {
@@ -150,11 +164,23 @@ actor DaemonCoordinator {
         }
 
         // 1. Configuration. The next XPC connection starts another attempt
-        // after a timeout.
+        // after a timeout; during Setup Assistant only until the wait has
+        // run out once, so the window keeps showing Continue anyway.
+        let consoleIsSetupAssistant = ConsoleUser.current()?.isSetupAssistant == true
+        if configuration == nil, setupAssistantSession().skipsConfigWait(consoleIsSetupAssistant: consoleIsSetupAssistant) {
+            log("no configuration, and the wait for it already ran out during Setup Assistant — not waiting again until a user logs in")
+            publish(state: .preflightFailed, retriesExhausted: true)
+            return ExitCode.completedWithErrors.rawValue
+        }
         phase = .waitingForConfig
         publish(state: .waitingForConfig)
         guard let configuration = await waitForConfiguration() else {
             log("no configuration after wait timeout; giving up")
+            if ConsoleUser.current()?.isSetupAssistant == true {
+                var session = setupAssistantSession()
+                if session.configWaitExpiredAt == nil { session.configWaitExpiredAt = .now }
+                saveSetupAssistantSession(session)
+            }
             // Terminal state, so the UI stops showing "waiting". Nothing is
             // retried automatically, so the window can be dismissed.
             publish(state: .preflightFailed, retriesExhausted: true)
@@ -481,7 +507,7 @@ actor DaemonCoordinator {
     /// never provisioned by a retry.
     func requestRetry() async -> Bool {
         guard case .finished(let result) = phase, !result.markerWritten,
-              let configuration else { return false }
+              !deviceStateUnreadable, let configuration else { return false }
         if lastRunFailedPreflight {
             guard !lastRunIneligible, !configuration.dryRun else { return false }
         }

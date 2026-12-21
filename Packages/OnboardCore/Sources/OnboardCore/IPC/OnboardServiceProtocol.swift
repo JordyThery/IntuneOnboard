@@ -28,8 +28,10 @@ import Foundation
     /// JSON `RootOperationReply`.
     func fetchWallpaper(itemID: String, sourceIndex: Int, reply: @escaping @Sendable (Data?) -> Void)
 
-    /// Removes the console user from the admin group, unless excluded by the
-    /// item. Replies with a JSON `RootOperationReply`.
+    /// Removes the calling user (taken from the connection, not the
+    /// message) from the admin group, unless excluded by the item. The name
+    /// is kept for compatibility between app and daemon versions. Replies
+    /// with a JSON `RootOperationReply`.
     func demoteConsoleUser(itemID: String, reply: @escaping @Sendable (Data?) -> Void)
 }
 
