@@ -111,6 +111,7 @@ private struct WallpaperGrid: View {
                         WallpaperThumbnail(source: source)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(Text(OnboardingStrings.wallpaperThumbnail(index + 1, of: spec.sources.count)))
                 }
             }
 

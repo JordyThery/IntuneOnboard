@@ -56,7 +56,9 @@ final class LogWindow {
         panel.isMovableByWindowBackground = true
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.contentView = NSHostingView(rootView: LogViewer { [weak self] in
+        // Over Setup Assistant no other app may open: no Finder after export.
+        let revealsExport = !LaunchArguments.current.mode.isKiosk
+        panel.contentView = NSHostingView(rootView: LogViewer(revealsExportInFinder: revealsExport) { [weak self] in
             self?.close()
         })
         // No zoom: it would cover the screen during Setup Assistant.

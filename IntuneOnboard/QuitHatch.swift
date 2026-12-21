@@ -3,7 +3,8 @@ import OnboardCore
 import os
 
 /// Keyboard shortcuts for administrators: ⌃⌥⌘Q quits, ⌘L toggles the log
-/// panel, and Space (provisioning only) toggles the serial barcode.
+/// panel, and Space (provisioning only, unless a control has keyboard
+/// focus) toggles the serial barcode.
 ///
 /// During Setup Assistant there is no Dock, Force Quit or Terminal, so these
 /// are the only way to leave the window or view logs.
@@ -26,7 +27,7 @@ enum QuitHatch {
                 return nil
             }
 
-            if barcodeOnSpace, matchesBarcode(event) {
+            if barcodeOnSpace, matchesBarcode(event), !spaceBelongsToFocusedControl(event) {
                 OnboardLog.app.notice("space pressed — toggling the serial barcode window")
                 BarcodeWindow.shared.toggle(over: WindowPresenter.cardWindow)
                 return nil
@@ -57,6 +58,18 @@ enum QuitHatch {
               !flags.contains(.option),
               !flags.contains(.function) else { return false }
         return event.charactersIgnoringModifiers?.lowercased() == "l"
+    }
+
+    /// With Keyboard navigation on (System Settings > Keyboard), Space
+    /// presses the control that has keyboard focus, such as Retry failed
+    /// items, so it is left to that control. With it off, buttons do not
+    /// take keyboard focus and Space shows the barcode as before.
+    private static func spaceBelongsToFocusedControl(_ event: NSEvent) -> Bool {
+        guard NSApp.isFullKeyboardAccessEnabled,
+              let window = event.window,
+              let responder = window.firstResponder
+        else { return false }
+        return responder !== window && responder !== window.contentView
     }
 
     /// Space with no modifiers.

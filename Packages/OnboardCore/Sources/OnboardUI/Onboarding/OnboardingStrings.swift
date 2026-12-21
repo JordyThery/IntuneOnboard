@@ -26,6 +26,13 @@ enum OnboardingStrings {
             comment: "Progress under the onboarding title. The first number is how many steps are finished, the second is how many there are."
         )
     }
+    /// VoiceOver label of a wallpaper thumbnail.
+    static func wallpaperThumbnail(_ position: Int, of total: Int) -> LocalizedStringResource {
+        .module(
+            "Wallpaper \(position) of \(total)",
+            comment: "VoiceOver label of a wallpaper thumbnail in the onboarding guide. The first number is the thumbnail's position, the second how many there are."
+        )
+    }
     static var working: LocalizedStringResource {
         .module("Working…", comment: "Shown while a step is being carried out.")
     }

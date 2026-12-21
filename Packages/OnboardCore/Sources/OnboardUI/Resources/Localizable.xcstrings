@@ -5155,6 +5155,54 @@
         }
       }
     },
+    "Wallpaper %lld of %lld" : {
+      "comment" : "VoiceOver label of a wallpaper thumbnail in the onboarding guide. The first number is the thumbnail's position, the second how many there are.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hintergrundbild %1$lld von %2$lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wallpaper %lld of %lld"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Fondo de pantalla %1$lld de %2$lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Fond d’écran %1$lld sur %2$lld"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sfondo %1$lld di %2$lld"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bureaubladachtergrond %1$lld van %2$lld"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Skrivbordsbild %1$lld av %2$lld"
+          }
+        }
+      }
+    },
     "Working…" : {
       "comment" : "Shown while a step is being carried out.",
       "extractionState" : "manual",

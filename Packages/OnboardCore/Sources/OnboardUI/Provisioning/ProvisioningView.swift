@@ -388,8 +388,9 @@ public struct ProvisioningView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
                 .help(ProvisioningStrings.helpButton)
+                .accessibilityLabel(Text(ProvisioningStrings.helpButton))
                 .popover(isPresented: $showsHelp, arrowEdge: .bottom) {
-                    HelpPopover(help: help)
+                    HelpPopover(help: help, opensLinks: presentation != .kiosk)
                 }
             }
         }

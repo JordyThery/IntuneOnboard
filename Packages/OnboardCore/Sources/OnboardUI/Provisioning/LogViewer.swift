@@ -6,8 +6,12 @@ import SwiftUI
 /// During Setup Assistant it is the only way to view logs.
 public struct LogViewer: View {
     private let onClose: () -> Void
+    /// Over Setup Assistant Finder is not opened after an export; the
+    /// panel says where the files went instead.
+    private let revealsExportInFinder: Bool
 
-    public init(onClose: @escaping () -> Void) {
+    public init(revealsExportInFinder: Bool = true, onClose: @escaping () -> Void) {
+        self.revealsExportInFinder = revealsExportInFinder
         self.onClose = onClose
     }
 
@@ -57,6 +61,7 @@ public struct LogViewer: View {
             }
             .buttonStyle(.borderless)
             .help(ProvisioningStrings.exportLogs)
+            .accessibilityLabel(Text(ProvisioningStrings.exportLogs))
         }
         // Leading inset for the window buttons; the tabs are in the title bar.
         .padding(.leading, 72)
@@ -138,10 +143,15 @@ public struct LogViewer: View {
                 Text(ProvisioningStrings.exportFailed)
                     .font(.caption2)
                     .foregroundStyle(.red)
-            } else if exported != nil {
+            } else if let exported {
                 Text(ProvisioningStrings.exported)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+                // The folder's own name, to find it in /Users/Shared.
+                Text(verbatim: exported.lastPathComponent)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
             }
 
             Button(ProvisioningStrings.close, action: onClose)
@@ -159,7 +169,9 @@ public struct LogViewer: View {
             let folder = try LogInspection.export()
             exported = folder
             exportFailed = false
-            NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: folder.path)
+            if revealsExportInFinder {
+                NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: folder.path)
+            }
             await LogInspection.captureMDMLog(into: folder)
         } catch {
             exportFailed = true
