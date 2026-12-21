@@ -235,3 +235,72 @@ import Testing
         #expect(titles == ["App-installatie", "Voorbereiden"])
     }
 }
+
+/// A remote icon that fails on the network is tried again; an HTTP error
+/// is final.
+@Suite struct RemoteIconRetryTests {
+    private final class Clock: @unchecked Sendable {
+        var now = ContinuousClock.now
+    }
+    private final class Responses: @unchecked Sendable {
+        var calls = 0
+        var results: [Result<(Data, URLResponse), any Error>] = []
+        func next() throws -> (Data, URLResponse) {
+            calls += 1
+            return try results.removeFirst().get()
+        }
+    }
+
+    private let url = URL(string: "https://example.com/logo.png")!
+
+    private func pngData() -> Data {
+        let image = NSImage(size: NSSize(width: 2, height: 2))
+        image.lockFocus(); NSColor.red.setFill(); NSRect(x: 0, y: 0, width: 2, height: 2).fill(); image.unlockFocus()
+        let bitmap = NSBitmapImageRep(data: image.tiffRepresentation!)!
+        return bitmap.representation(using: .png, properties: [:])!
+    }
+
+    private func ok(_ data: Data) -> Result<(Data, URLResponse), any Error> {
+        .success((data, HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!))
+    }
+
+    @Test func aNetworkErrorIsTriedAgainLater() async {
+        let clock = Clock()
+        let responses = Responses()
+        responses.results = [.failure(URLError(.notConnectedToInternet)), ok(pngData())]
+        let cache = RemoteIconCache(fetch: { _ in try responses.next() }, now: { clock.now })
+
+        guard case .retryLater = await cache.lookup(url) else { Issue.record("expected retryLater"); return }
+        // Too soon: no new download.
+        guard case .retryLater = await cache.lookup(url) else { Issue.record("expected retryLater"); return }
+        #expect(responses.calls == 1)
+
+        clock.now += RemoteIconCache.retryInterval
+        guard case .image = await cache.lookup(url) else { Issue.record("expected the image"); return }
+        #expect(responses.calls == 2)
+    }
+
+    @Test func networkErrorsStopAfterTheLastAttempt() async {
+        let clock = Clock()
+        let responses = Responses()
+        responses.results = Array(repeating: .failure(URLError(.timedOut)), count: RemoteIconCache.maxAttempts)
+        let cache = RemoteIconCache(fetch: { _ in try responses.next() }, now: { clock.now })
+        for _ in 1..<RemoteIconCache.maxAttempts {
+            guard case .retryLater = await cache.lookup(url) else { Issue.record("expected retryLater"); return }
+            clock.now += RemoteIconCache.retryInterval
+        }
+        guard case .failed = await cache.lookup(url) else { Issue.record("expected failed"); return }
+        #expect(responses.calls == RemoteIconCache.maxAttempts)
+    }
+
+    @Test func anHTTPErrorIsFinal() async {
+        let clock = Clock()
+        let responses = Responses()
+        responses.results = [.success((Data(), HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil)!))]
+        let cache = RemoteIconCache(fetch: { _ in try responses.next() }, now: { clock.now })
+        guard case .failed = await cache.lookup(url) else { Issue.record("expected failed"); return }
+        clock.now += RemoteIconCache.retryInterval
+        guard case .failed = await cache.lookup(url) else { Issue.record("expected failed"); return }
+        #expect(responses.calls == 1)
+    }
+}
