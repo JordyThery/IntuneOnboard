@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import OnboardCore
+@testable import OnboardUI
 
 /// A mutable stand-in for the system, changed between evaluations.
 private final class FakeSystem: @unchecked Sendable {
@@ -115,13 +116,16 @@ private final class FakeActions: OnboardingActing, @unchecked Sendable {
                 "a step with nothing installed is auto-skipped, not stuck")
     }
 
-    @Test func demotionIsJudgedByMembershipNotByRecords() async {
+    /// Since 1.4.0-test5 a demotion runs once: a success record keeps the
+    /// step done when the user is an administrator again. Without one,
+    /// membership decides.
+    @Test func demotionIsJudgedByMembershipUnlessItAlreadyRan() async {
         let item = OnboardingItem(id: "demote", kind: .demoteUser(exclude: ["ladmin"]))
         system.setAdmin("jordy", true)
 
-        // Admin membership outweighs a success record.
-        let staleSuccess = ItemRecord(outcome: .success, status: .done)
-        #expect(await OnboardingDerivation.status(of: item, record: staleSuccess, probes: system.probes) == .suggested)
+        let earlierSuccess = ItemRecord(outcome: .success, status: .done)
+        #expect(await OnboardingDerivation.status(of: item, record: earlierSuccess, probes: system.probes) == .completed)
+        #expect(await OnboardingDerivation.status(of: item, record: nil, probes: system.probes) == .suggested)
 
         system.setAdmin("jordy", false)
         #expect(await OnboardingDerivation.status(of: item, record: nil, probes: system.probes) == .completed)
@@ -157,6 +161,21 @@ private final class FakeActions: OnboardingActing, @unchecked Sendable {
         let second = WallpaperLocation.destination(for: .remote(URL(string: "https://b.example/w.jpg")!))
         #expect(first != second)
         #expect(first.lastPathComponent.hasSuffix("-w.jpg"))
+    }
+
+    /// Root writes the download, so its name keeps only safe characters
+    /// and always stays inside the wallpaper folder.
+    @Test func remoteFileNamesAreSafe() throws {
+        func name(_ url: String) throws -> URL {
+            WallpaperLocation.destination(for: .remote(try #require(URL(string: url))))
+        }
+        let encodedSlash = try name("https://a.example/images/..%2F..%2Fetc%2Fhosts")
+        #expect(encodedSlash.deletingLastPathComponent().path == WallpaperLocation.sharedDirectory.path)
+        #expect(!encodedSlash.lastPathComponent.contains("/"))
+        #expect(try name("https://a.example/").deletingLastPathComponent().path == WallpaperLocation.sharedDirectory.path)
+        #expect(try name("https://a.example/").lastPathComponent.hasSuffix("-wallpaper"))
+        #expect(try name("https://a.example/My%20Wallpaper.jpg").lastPathComponent.hasSuffix("-My_Wallpaper.jpg"))
+        #expect(try name("https://a.example/contoso-2026_v2.heic").lastPathComponent.hasSuffix("-contoso-2026_v2.heic"))
     }
 
     @Test func openWithValidatePathIsMeasuredNotTakenOnTrust() async {
@@ -292,13 +311,120 @@ private final class FakeActions: OnboardingActing, @unchecked Sendable {
 
         system.setAdmin("jordy", false)
         _ = await engine.refresh()
+        #expect(try store.loadUserState()?.completedAt == nil, "the user has not gone through the optional step yet")
+
+        // Skipping the optional step is going through it.
+        _ = await engine.skip(itemID: "portal")
         let completedAt = try store.loadUserState()?.completedAt
-        #expect(completedAt != nil, "the optional step cannot hold the marker hostage")
+        #expect(completedAt != nil)
 
         // A later refresh keeps the timestamp.
         try await Task.sleep(for: .milliseconds(20))
         _ = await engine.refresh()
         #expect(try store.loadUserState()?.completedAt == completedAt)
+    }
+
+    /// A guide whose steps are all optional is not complete before its steps
+    /// have run: the marker used to be written at the first evaluation, so
+    /// the Dock and demotion steps never ran.
+    @Test func aGuideWithoutRequiredStepsIsNotCompleteBeforeItsStepsRun() async throws {
+        system.setAdmin("jordy", true)
+        let store = try makeStore()
+        let engine = OnboardingEngine(
+            items: [
+                OnboardingItem(id: "welcome", kind: .message, required: false),
+                OnboardingItem(id: "dock", kind: .dock(.init(strategies: [.add], items: [])), required: false),
+                OnboardingItem(id: "demote", kind: .demoteUser(exclude: []), required: false),
+            ],
+            store: store,
+            probes: system.probes,
+            actions: actions
+        )
+
+        _ = await engine.refresh()
+        #expect(try store.loadUserState()?.completedAt == nil, "nothing has run yet")
+
+        _ = await engine.perform(itemID: "welcome")
+        #expect(try store.loadUserState()?.completedAt == nil, "only the first step has run")
+
+        _ = await engine.perform(itemID: "dock")
+        #expect(try store.loadUserState()?.completedAt == nil, "demotion has not run")
+
+        system.setAdmin("jordy", false)
+        _ = await engine.perform(itemID: "demote")
+        #expect(try store.loadUserState()?.completedAt != nil, "every step is done")
+    }
+
+    /// Closing the guide halfway leaves it outstanding for the next login,
+    /// with or without required steps.
+    @Test func closingTheGuideHalfwayLeavesItOutstanding() async throws {
+        let store = try makeStore()
+        let items = [
+            OnboardingItem(id: "welcome", kind: .message, required: false),
+            OnboardingItem(id: "dock", kind: .dock(.init(strategies: [.add], items: [])), required: false),
+        ]
+        let first = OnboardingEngine(items: items, store: store, probes: system.probes, actions: actions)
+        _ = await first.perform(itemID: "welcome")
+
+        // The next login reads the same file.
+        let next = OnboardingEngine(items: items, store: store, probes: system.probes, actions: actions)
+        let states = await next.refresh()
+        #expect(try store.loadUserState()?.completedAt == nil)
+        #expect(states.first { $0.id == "welcome" }?.status == .completed, "a finished step does not run again")
+        #expect(states.first { $0.id == "dock" }?.status == .suggested)
+    }
+
+    /// Kept as is, not needed, failed and then skipped: all count as gone
+    /// through. A required step cannot be skipped.
+    @Test func onlyOptionalStepsCanBeSkipped() async throws {
+        system.setAdmin("jordy", true)
+        let store = try makeStore()
+        actions.stub("dock", ItemRecord(outcome: .failed, status: .failed, message: "dockutil exited 1"))
+        let engine = OnboardingEngine(
+            items: [
+                OnboardingItem(id: "dock", kind: .dock(.init(strategies: [.add], items: [])), required: false),
+                OnboardingItem(id: "demote", kind: .demoteUser(exclude: []), required: true),
+            ],
+            store: store,
+            probes: system.probes,
+            actions: actions
+        )
+
+        _ = await engine.perform(itemID: "dock")
+        _ = await engine.skip(itemID: "dock")
+        _ = await engine.skip(itemID: "demote")
+        #expect(try store.loadUserState()?.skippedStepIDs == ["dock"])
+        #expect(try store.loadUserState()?.completedAt == nil, "the required step is still open")
+
+        system.setAdmin("jordy", false)
+        _ = await engine.refresh()
+        #expect(try store.loadUserState()?.completedAt != nil)
+    }
+
+    /// Skipping records nothing about the step itself: it still shows as
+    /// to do, and can be done later.
+    @Test func aSkippedStepStaysAvailable() async throws {
+        let store = try makeStore()
+        let engine = OnboardingEngine(
+            items: [OnboardingItem(id: "portal", kind: .open(target: .bundleID("x"), completion: .manual), required: false)],
+            store: store,
+            probes: system.probes,
+            actions: actions
+        )
+        let states = await engine.skip(itemID: "portal")
+        #expect(states[0].status == .suggested)
+        #expect(states[0].record == nil)
+        #expect(try store.loadUserState()?.completedAt != nil)
+    }
+
+    @Test func skippedStepsSurviveARoundTripAndOlderFilesDecode() throws {
+        let store = try makeStore()
+        try store.saveUserState(UserState(skippedStepIDs: ["portal"]))
+        #expect(try store.loadUserState()?.skippedStepIDs == ["portal"])
+
+        let older = Data(#"{"schemaVersion":1,"items":{}}"#.utf8)
+        let decoded = try JSONDecoder().decode(UserState.self, from: older)
+        #expect(decoded.skippedStepIDs.isEmpty)
     }
 }
 
@@ -421,5 +547,47 @@ private final class FakeActions: OnboardingActing, @unchecked Sendable {
         #expect(record.outcome == .success)
         let status = await OnboardingDerivation.status(of: remote, record: record, probes: world.probes)
         #expect(status == .completed)
+    }
+}
+
+/// Moving to another step while the selected one is unfinished skips it.
+@Suite @MainActor struct OnboardingSkipByNavigationTests {
+    private let system = FakeSystem()
+    private let actions = FakeActions()
+
+    private func until(_ condition: () throws -> Bool) async rethrows {
+        for _ in 0..<200 where try !condition() {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    @Test func movingPastAnUnfinishedStepSkipsItAndFinishedStepsAreNotSkipped() async throws {
+        let directory = URL(filePath: NSTemporaryDirectory()).appending(path: "onboarding-\(UUID().uuidString)")
+        let store = StateStore(rootDirectory: directory)
+        let engine = OnboardingEngine(
+            items: [
+                OnboardingItem(id: "portal", kind: .open(target: .bundleID("x"), completion: .manual), required: false),
+                OnboardingItem(id: "dock", kind: .dock(.init(strategies: [.add], items: [])), required: false),
+            ],
+            store: store,
+            probes: system.probes,
+            actions: actions
+        )
+        let model = OnboardingViewModel(engine: engine)
+        model.start(pollInterval: .seconds(3600))
+        await until { model.selectedID != nil }
+        #expect(model.selectedID == "portal")
+
+        model.select("dock")
+        try await until { try store.loadUserState()?.skippedStepIDs == ["portal"] }
+        #expect(try store.loadUserState()?.skippedStepIDs == ["portal"])
+
+        // Dock is done before moving on, so it is not skipped.
+        await model.perform(stepID: "dock", choice: .dock(.add))
+        model.select("portal")
+        try await until { try store.loadUserState()?.completedAt != nil }
+        #expect(try store.loadUserState()?.skippedStepIDs == ["portal"])
+        #expect(try store.loadUserState()?.completedAt != nil)
+        model.stop()
     }
 }

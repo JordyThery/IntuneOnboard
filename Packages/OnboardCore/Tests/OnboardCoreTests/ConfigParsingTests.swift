@@ -309,13 +309,13 @@ import Testing
     @Test func deviceNameTemplateParsesAndRejectsTypos() throws {
         var root = Self.exampleRoot()
         var provisioning = root["provisioning"] as! [String: Any]
-        provisioning["deviceNameTemplate"] = "L9P-%serial:-6%"
+        provisioning["deviceNameTemplate"] = "CONTOSO-%serial:-6%"
         root["provisioning"] = provisioning
         let (configuration, errors) = ConfigParser.parse(root)
         #expect(errors.isEmpty, "\(errors)")
-        #expect(configuration?.provisioning?.deviceNameTemplate?.raw == "L9P-%serial:-6%")
+        #expect(configuration?.provisioning?.deviceNameTemplate?.raw == "CONTOSO-%serial:-6%")
 
-        provisioning["deviceNameTemplate"] = "L9P-%serail%"
+        provisioning["deviceNameTemplate"] = "CONTOSO-%serail%"
         root["provisioning"] = provisioning
         let (rejected, typoErrors) = ConfigParser.parse(root)
         #expect(rejected == nil)
@@ -483,5 +483,83 @@ enum QRCodeTestHook {
             y: side / output.extent.height
         ))
         return CIContext().createCGImage(scaled, from: scaled.extent)
+    }
+}
+
+@Suite struct NumberRangeTests {
+    private func parse(_ root: [String: Any]) -> (Configuration?, [ConfigError]) {
+        ConfigParser.parse(root)
+    }
+
+    /// Out of range: clamped with a warning that names key, value and limit;
+    /// the profile still loads.
+    @Test func outOfRangeValuesAreClampedWithAWarning() throws {
+        let (configuration, errors) = parse([
+            "network": ["timeoutSeconds": 0] as [String: Any],
+            "logging": ["maxFileSizeMB": 0, "keepArchives": 500] as [String: Any],
+            "provisioning": ["items": [
+                ["id": "edge", "kind": "installomator", "label": "microsoftedge", "timeout": 0] as [String: Any],
+                ["id": "pause", "kind": "wait", "seconds": 86_400] as [String: Any],
+            ]] as [String: Any],
+            "onboarding": ["items": [
+                ["id": "dock", "kind": "dock", "waitForItemsTimeout": 99_999] as [String: Any],
+            ]] as [String: Any],
+        ])
+        #expect(errors.isEmpty)
+        let config = try #require(configuration)
+        #expect(config.network.timeoutSeconds == 1)
+        #expect(config.logging.maxFileSizeMB == 1)
+        #expect(config.logging.keepArchives == 100)
+        #expect(config.provisioning?.items[0].timeout == 1)
+        if case .wait(let seconds, _) = config.provisioning?.items[1].kind {
+            #expect(seconds == 3600)
+        } else {
+            Issue.record("expected a wait item")
+        }
+        if case .dock(let spec) = config.onboarding?.items[0].kind {
+            #expect(spec.waitForItemsTimeout == 3600)
+        } else {
+            Issue.record("expected a dock item")
+        }
+        #expect(config.warnings.count == 6)
+        #expect(config.warnings.contains("network.timeoutSeconds is 0; using the minimum 1 (allowed 1–300)"))
+        #expect(config.warnings.contains("provisioning.items[1].seconds is 86400; using the maximum 3600 (allowed 1–3600)"))
+    }
+
+    @Test func valuesInRangeGiveNoWarning() throws {
+        let (configuration, errors) = parse([
+            "network": ["timeoutSeconds": 30] as [String: Any],
+            "logging": ["maxFileSizeMB": 10, "keepArchives": 0] as [String: Any],
+        ])
+        #expect(errors.isEmpty)
+        #expect(try #require(configuration).warnings.isEmpty)
+    }
+
+    /// A negative number cannot be meant and stays a profile error, as
+    /// does a value that is not a number.
+    @Test func negativeOrNonNumericValuesAreErrors() {
+        let (negative, negativeErrors) = parse(["network": ["timeoutSeconds": -5] as [String: Any]])
+        #expect(negative == nil)
+        #expect(negativeErrors.map(\.path) == ["config.network.timeoutSeconds"])
+
+        let (text, textErrors) = parse(["logging": ["maxFileSizeMB": "ten"] as [String: Any]])
+        #expect(text == nil)
+        #expect(textErrors.map(\.path) == ["config.logging.maxFileSizeMB"])
+    }
+
+    /// Installomator evaluates arguments containing "=", the label too.
+    @Test func installomatorLabelsHaveTheShapeOfLabels() {
+        for bad in ["X=1", "edge; rm", "a b", ""] {
+            let (configuration, errors) = parse(["provisioning": ["items": [
+                ["id": "app", "kind": "installomator", "label": bad] as [String: Any],
+            ]] as [String: Any]])
+            #expect(configuration == nil, "\(bad)")
+            #expect(!errors.isEmpty)
+        }
+        let (good, _) = parse(["provisioning": ["items": [
+            ["id": "app", "kind": "installomator", "label": "1password8"] as [String: Any],
+            ["id": "app2", "kind": "installomator", "label": "microsoft_edge-beta"] as [String: Any],
+        ]] as [String: Any]])
+        #expect(good != nil)
     }
 }

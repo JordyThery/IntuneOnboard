@@ -1,13 +1,15 @@
 import CryptoKit
 import Foundation
 
-/// The daemon's implementation of the onboarding root operations. The item,
-/// URL and user are resolved from the daemon's own configuration and console
-/// user. Errors are returned in the reply, not thrown, so they cross XPC.
+/// The daemon's implementation of the onboarding root operations. The item
+/// and URL are resolved from the daemon's own configuration, the user from
+/// the XPC connection's user id. Errors are returned in the reply, not
+/// thrown, so they cross XPC.
 public struct OnboardingRootOperations: Sendable {
     public var loadConfiguration: @Sendable () throws -> Configuration
     public var runner: any ProcessRunning
-    public var consoleUserName: @Sendable () -> String?
+    /// The account name for a user id; nil when there is no such account.
+    public var userName: @Sendable (uid_t) -> String?
     /// Downloads to a temporary file and returns its URL.
     public var download: @Sendable (URL) async throws -> URL
     public var fileManager: FileManager { .default }
@@ -15,7 +17,7 @@ public struct OnboardingRootOperations: Sendable {
     public init(
         loadConfiguration: @escaping @Sendable () throws -> Configuration,
         runner: any ProcessRunning = LiveProcessRunner(),
-        consoleUserName: @escaping @Sendable () -> String? = { ConsoleUser.current()?.name },
+        userName: @escaping @Sendable (uid_t) -> String? = OnboardingRootOperations.accountName(for:),
         download: @escaping @Sendable (URL) async throws -> URL = { url in
             let (file, response) = try await URLSession.shared.download(from: url)
             if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
@@ -26,7 +28,7 @@ public struct OnboardingRootOperations: Sendable {
     ) {
         self.loadConfiguration = loadConfiguration
         self.runner = runner
-        self.consoleUserName = consoleUserName
+        self.userName = userName
         self.download = download
     }
 
@@ -78,14 +80,18 @@ public struct OnboardingRootOperations: Sendable {
 
     // MARK: - Demotion
 
-    public func demoteConsoleUser(itemID: String) async -> RootOperationReply {
+    /// Demotes the user whose guide asked: `callerUID` comes from the XPC
+    /// connection, not from the message. With fast user switching this can
+    /// differ from the user at the console, who is left alone.
+    public func demoteCaller(itemID: String, callerUID: uid_t) async -> RootOperationReply {
         guard let item = onboardingItem(itemID),
               case .demoteUser(let exclude) = item.kind
         else {
             return RootOperationReply(ok: false, message: "no such demoteUser item in the configuration")
         }
-        guard let user = consoleUserName() else {
-            return RootOperationReply(ok: false, message: "no console user")
+        // Local user accounts start at 501; root and system accounts are never demoted.
+        guard callerUID >= Self.firstUserAccountID, let user = userName(callerUID) else {
+            return RootOperationReply(ok: false, message: "the caller (uid \(callerUID)) is not a user account")
         }
         // Enforced here, not in the UI.
         guard !exclude.contains(user) else {
@@ -110,6 +116,14 @@ public struct OnboardingRootOperations: Sendable {
     }
 
     // MARK: - Shared
+
+    static let firstUserAccountID: uid_t = 501
+
+    /// The short name of the account with this user id.
+    public static func accountName(for uid: uid_t) -> String? {
+        guard let entry = getpwuid(uid), let name = entry.pointee.pw_name else { return nil }
+        return String(cString: name)
+    }
 
     private func onboardingItem(_ id: String) -> OnboardingItem? {
         (try? loadConfiguration())?.onboarding?.items.first { $0.id == id }

@@ -6,7 +6,7 @@
 | `be.jordythery.intuneonboard.plist` | The same settings as a bare plist, for `onboardd validate-config --path` |
 | `be.jordythery.intuneonboard.example.mobileconfig` | Every key, as a profile. Generated from the `.plist` below by `Scripts/make-example-profile.sh` |
 | `be.jordythery.intuneonboard.example.plist` | Every key, with its default and effect in a comment |
-| `managed-login-items.mobileconfig` | Approves the launchd jobs, so users cannot disable them in Login Items |
+| `managed-login-items.mobileconfig` | Approves the launchd jobs, so users cannot disable them in Login Items. Both rules require the release Team ID `K3LQ9NPBMG`; change it if you sign your own build |
 | `custom-attribute-onboard-status.sh` | Intune custom attribute reporting both stages |
 
 ## Uploading the settings profile

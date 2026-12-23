@@ -9,16 +9,46 @@ struct OnboardingStepBody: View {
     let model: OnboardingViewModel
 
     var body: some View {
-        if model.isWorking {
+        if model.workingStepID == step.id {
             HStack(spacing: 10) {
                 ProgressView()
                     .controlSize(.small)
-                Text(OnboardingStrings.working)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                if let waiting = model.waiting {
+                    WaitingLabel(waiting: waiting)
+                    Button(OnboardingStrings.dontWait) {
+                        model.stopWaiting()
+                    }
+                    .buttonStyle(.link)
+                } else {
+                    Text(OnboardingStrings.working)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
             }
         } else {
-            interaction
+            VStack(alignment: .leading, spacing: 10) {
+                // Another step is running; one action at a time. Says so,
+                // instead of controls that silently do nothing. A finished
+                // step has nothing to wait for, so it doesn't say it.
+                if let running = model.stepWaitedOn(by: step) {
+                    HStack(spacing: 10) {
+                        Text(OnboardingStrings.waitingForStep(StepPresentation(item: running.item).title))
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                        // While the Dock waits for apps, the wait can be
+                        // ended from here, so this step stays open and
+                        // starts by itself afterwards if it does.
+                        if model.waiting != nil {
+                            Button(OnboardingStrings.dontWait) {
+                                model.stopWaiting()
+                            }
+                            .buttonStyle(.link)
+                        }
+                    }
+                }
+                interaction
+                    .disabled(model.isWorking)
+            }
         }
     }
 
@@ -41,9 +71,28 @@ struct OnboardingStepBody: View {
     }
 }
 
+/// "Waiting for Microsoft Edge… 4:30", counting down each second.
+private struct WaitingLabel: View {
+    let waiting: OnboardingWait
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            Text(OnboardingStrings.waiting(
+                for: waiting.missing.formatted(.list(type: .and)),
+                timeLeft: Duration.seconds(waiting.secondsLeft(at: context.date))
+                    .formatted(.time(pattern: .minuteSecond))
+            ))
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
+        }
+    }
+}
+
 // MARK: - message
 
-/// Nothing to show; the card displays the message.
+/// Nothing to show; the card displays the message. The view model
+/// completes the step when it opens.
 private struct MessageStep: View {
     let step: StepState
     let model: OnboardingViewModel
@@ -51,11 +100,6 @@ private struct MessageStep: View {
     var body: some View {
         Color.clear
             .frame(width: 0, height: 0)
-            .task(id: step.id) {
-                if step.status == .suggested {
-                    await model.perform()
-                }
-            }
     }
 }
 
@@ -74,17 +118,18 @@ private struct WallpaperGrid: View {
             LazyVGrid(columns: columns, spacing: 14) {
                 ForEach(Array(spec.sources.enumerated()), id: \.offset) { index, source in
                     Button {
-                        Task { await model.perform(choice: .wallpaper(sourceIndex: index)) }
+                        model.start(stepID: step.id, choice: .wallpaper(sourceIndex: index))
                     } label: {
                         WallpaperThumbnail(source: source)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(Text(OnboardingStrings.wallpaperThumbnail(index + 1, of: spec.sources.count)))
                 }
             }
 
             if spec.allowKeepExisting {
                 Button(OnboardingStrings.keepCurrent) {
-                    Task { await model.perform(choice: .keepCurrent) }
+                    model.start(stepID: step.id, choice: .keepCurrent)
                 }
                 .buttonStyle(.link)
             }
@@ -187,7 +232,7 @@ private struct DockChoice: View {
                 }
 
                 Button {
-                    Task { await model.perform(choice: .dock(chosen)) }
+                    model.start(stepID: step.id, choice: .dock(chosen))
                 } label: {
                     Text(OnboardingStrings.dockStrategyLabel(chosen))
                 }
@@ -367,9 +412,7 @@ private struct DefaultAppsChoice: View {
     private var confirmRow: some View {
             HStack(spacing: 14) {
                 Button {
-                    Task {
-                        await model.perform(choice: picksAreAllCurrent ? .keepCurrent : .defaultApps(picks))
-                    }
+                    model.start(stepID: step.id, choice: picksAreAllCurrent ? .keepCurrent : .defaultApps(picks))
                 } label: {
                     buttonLabel(for: step, fallback: OnboardingStrings.confirm)
                 }
@@ -378,7 +421,7 @@ private struct DefaultAppsChoice: View {
 
                 if spec.allowKeepExisting, step.status != .completed {
                     Button(OnboardingStrings.keepCurrent) {
-                        Task { await model.perform(choice: .keepCurrent) }
+                        model.start(stepID: step.id, choice: .keepCurrent)
                     }
                     .buttonStyle(.link)
                 }
@@ -438,7 +481,7 @@ private struct OpenStep: View {
     var body: some View {
         // For `manual`, opening the target completes the step.
         Button {
-            Task { await model.perform() }
+            model.start(stepID: step.id)
         } label: {
             buttonLabel(for: step, fallback: OnboardingStrings.openButtonFallback)
         }
@@ -448,18 +491,32 @@ private struct OpenStep: View {
 
 // MARK: - demoteUser
 
-/// Runs automatically when active; the card shows the result.
+/// In automatic mode, the view model runs it when the card opens (also when
+/// Continue opens it); the card shows the result.
+/// After a failure it offers Try again, and in interactive mode a button
+/// starts it. Without these, a failed or interactive demotion could never
+/// run again and the user would stay an administrator.
 private struct DemoteStep: View {
     let step: StepState
     let model: OnboardingViewModel
 
     var body: some View {
-        Color.clear
-            .frame(width: 0, height: 0)
-            .task(id: step.id) {
-                if step.status == .suggested, step.item.mode == .automatic, step.record?.outcome != .failed {
-                    await model.perform()
+        Group {
+            if step.status == .suggested, !model.runsAutomatically(step) {
+                Button {
+                    model.start(stepID: step.id)
+                } label: {
+                    if model.hasFailedThisSession(step.id) || step.record?.outcome == .failed {
+                        Text(OnboardingStrings.retry)
+                    } else {
+                        buttonLabel(for: step, fallback: OnboardingStrings.demoteButton)
+                    }
                 }
+                .buttonStyle(.borderedProminent)
+            } else {
+                Color.clear
+                    .frame(width: 0, height: 0)
             }
+        }
     }
 }

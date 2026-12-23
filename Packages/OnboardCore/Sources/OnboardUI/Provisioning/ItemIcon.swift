@@ -51,7 +51,8 @@ struct ItemIcon: View {
 }
 
 /// Downloads each icon URL once per process. `AsyncImage` would refetch on
-/// every view rebuild, which happens on every progress update.
+/// every view rebuild, which happens on every progress update. After a
+/// network error the placeholder shows and the download is tried again.
 struct RemoteIcon<Fallback: View>: View {
     let url: URL
     let size: CGFloat
@@ -75,48 +76,86 @@ struct RemoteIcon<Fallback: View>: View {
         }
         .frame(width: size, height: size)
         .task(id: url) {
-            if let cached = await RemoteIconCache.shared.image(for: url) {
-                image = cached
-            } else {
-                failed = true
+            while !Task.isCancelled {
+                switch await RemoteIconCache.shared.lookup(url) {
+                case .image(let cached):
+                    image = cached
+                    return
+                case .failed:
+                    failed = true
+                    return
+                case .retryLater:
+                    failed = true
+                    try? await Task.sleep(for: RemoteIconCache.retryInterval)
+                }
             }
         }
     }
 }
 
-/// Process-wide icon cache.
+/// Process-wide icon cache. An HTTP error or data that is not an image
+/// is final; a network error (common during Setup Assistant before the
+/// network is up) is tried again later, up to `maxAttempts` in all.
 actor RemoteIconCache {
     static let shared = RemoteIconCache()
+    static let retryInterval: Duration = .seconds(15)
+    static let maxAttempts = 5
 
+    enum Lookup {
+        case image(NSImage)
+        case failed
+        case retryLater
+    }
+
+    private let fetch: @Sendable (URL) async throws -> (Data, URLResponse)
+    private let now: @Sendable () -> ContinuousClock.Instant
     private var images: [URL: NSImage] = [:]
-    private var known: Set<URL> = []
+    private var failedForGood: Set<URL> = []
+    private var attempts: [URL: Int] = [:]
+    /// Views asking before this time get `.retryLater` without a download.
+    private var notBefore: [URL: ContinuousClock.Instant] = [:]
 
-    func image(for url: URL) async -> NSImage? {
-        if let cached = images[url] { return cached }
-        guard !known.contains(url) || images[url] != nil else { return nil }
+    init(
+        fetch: @escaping @Sendable (URL) async throws -> (Data, URLResponse) = { try await URLSession.shared.data(from: $0) },
+        now: @escaping @Sendable () -> ContinuousClock.Instant = { .now }
+    ) {
+        self.fetch = fetch
+        self.now = now
+    }
+
+    func lookup(_ url: URL) async -> Lookup {
+        if let cached = images[url] { return .image(cached) }
+        if failedForGood.contains(url) { return .failed }
+        if let notBefore = notBefore[url], now() < notBefore { return .retryLater }
+        // Claimed before the download, so other views wait for this one.
+        notBefore[url] = now() + Self.retryInterval
+        attempts[url, default: 0] += 1
 
         do {
-            let (data, response) = try await URLSession.shared.data(from: url)
+            let (data, response) = try await fetch(url)
             if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
                 OnboardLog.app.notice("icon \(url.lastPathComponent, privacy: .public): HTTP \(http.statusCode)")
-                known.insert(url)
-                return nil
+                failedForGood.insert(url)
+                return .failed
             }
             guard let image = NSImage(data: data) else {
                 OnboardLog.app.notice("icon \(url.lastPathComponent, privacy: .public): not an image")
-                known.insert(url)
-                return nil
+                failedForGood.insert(url)
+                return .failed
             }
             images[url] = image
-            return image
+            return .image(image)
         } catch {
-            // Common during Setup Assistant before the network is up.
+            let attempt = attempts[url] ?? 1
             OnboardLog.app.notice("""
-            icon \(url.lastPathComponent, privacy: .public) failed: \
+            icon \(url.lastPathComponent, privacy: .public) failed (attempt \(attempt) of \(Self.maxAttempts)): \
             \(error.localizedDescription, privacy: .public)
             """)
-            known.insert(url)
-            return nil
+            if attempt >= Self.maxAttempts {
+                failedForGood.insert(url)
+                return .failed
+            }
+            return .retryLater
         }
     }
 }

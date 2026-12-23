@@ -44,6 +44,12 @@ struct IntuneOnboardApp: App {
     }
 }
 
+/// The kiosk window's automatic close has started; it runs once.
+@MainActor
+private enum KioskClosing {
+    static var hasStarted = false
+}
+
 /// Chooses the view for the launch mode and owns its view models.
 struct RootView: View {
     private let arguments: LaunchArguments
@@ -61,7 +67,7 @@ struct RootView: View {
     /// Set in user mode when the profile configures onboarding.
     @State private var onboardingModel: OnboardingViewModel?
     /// Shows a failed or running provisioning run before onboarding; the
-    /// provisioning view is where Try again lives.
+    /// provisioning view is where Retry failed items lives.
     @State private var showsProvisioningFirst = false
     /// `requireADE` excludes this Mac: no onboarding, and no way to dismiss.
     private var isIneligible = false
@@ -90,12 +96,12 @@ struct RootView: View {
             let outstanding = LiveOnboarding.hasOutstandingWork(configuration: configuration)
             isIneligible = news == .ineligible
             OnboardLog.app.notice(
-                "provisioning news: \(String(describing: news), privacy: .public); onboarding outstanding: \(outstanding, privacy: .public)"
+                "provisioning news: \(String(describing: news), privacy: .public)\(news == .notStarted ? " (no progress.json)" : "", privacy: .public); onboarding outstanding: \(outstanding, privacy: .public)"
             )
             _showsProvisioningFirst = State(
                 initialValue: news == .ineligible
                     || news == .unseenFailure
-                    || (news == .inProgress && !outstanding)
+                    || ((news == .inProgress || news == .notStarted) && !outstanding)
             )
             // Window behaviour applies only when onboarding is shown.
             if let onboarding = configuration?.onboarding, viewModel != nil {
@@ -137,8 +143,8 @@ struct RootView: View {
                 setCardClosable(true)
                 engageOnboardingWindowPolicy()
             }
-            .onChange(of: model.display.phase) { _, phase in
-                exitIfFinished(phase: phase)
+            .onChange(of: model.display.setupAssistantOutcome) { _, _ in
+                exitIfFinished(phase: model.display.phase)
             }
             .onChange(of: onboardingModel?.allDone ?? false) { _, _ in
                 applyWindowPolicy()
@@ -228,7 +234,16 @@ struct RootView: View {
                 Task { @MainActor in
                     // A dry run opens nothing.
                     if let target = onboarding.launchOnCompletion, !onboarding.isDryRun {
-                        _ = await LiveOnboarding.open(target)
+                        // Waits at most five seconds: the window must close
+                        // even if the app being opened never reports back.
+                        let opened = OSAllocatedUnfairLock(initialState: false)
+                        Task { @MainActor in
+                            _ = await LiveOnboarding.open(target)
+                            opened.withLock { $0 = true }
+                        }
+                        for _ in 0..<50 where !opened.withLock({ $0 }) {
+                            try? await Task.sleep(for: .milliseconds(100))
+                        }
                     }
                     AppTermination.requestExit(reason: "onboarding finished by the user")
                 }
@@ -256,9 +271,19 @@ struct RootView: View {
         }
     }
 
-    /// No dismiss action in kiosk mode.
+    /// In kiosk mode, Continue anyway: offered by the view only once a
+    /// failed run has used its automatic retries.
     private var dismissAction: (() -> Void)? {
-        guard !arguments.mode.isKiosk else { return nil }
+        guard !arguments.mode.isKiosk else {
+            return { [model] in
+                Task { @MainActor in
+                    // No marker is written: the failure is shown again at
+                    // the next login.
+                    await model.recordContinueAnyway()
+                    AppTermination.requestExit(reason: "Continue anyway over Setup Assistant")
+                }
+            }
+        }
         return {
             // Before onboarding, dismissing continues to onboarding instead of
             // quitting — except on an ineligible Mac.
@@ -299,14 +324,28 @@ struct RootView: View {
 
     private func exitIfFinished(phase: ProvisioningDisplay.Phase) {
         guard arguments.mode.isKiosk else { return }
-        // A failed run stays visible unless `allowContinueOnError` is set.
-        let shouldExit = phase == .completed
-            || (phase == .completedWithErrors && model.display.allowContinueOnError)
-        guard shouldExit else { return }
+        // Success, a dry run, or a failure under `allowContinueOnError`.
+        // Other failures offer Continue anyway once retries are used up.
+        guard model.display.setupAssistantOutcome == .closesAutomatically else { return }
 
-        Task {
+        // Once: the outcome can be published again while the window waits.
+        guard !KioskClosing.hasStarted else { return }
+        KioskClosing.hasStarted = true
+
+        Task { @MainActor in
+            // Reported now, while the daemon is still up to read it: a later
+            // XPC call would start a new daemon, and with it a new window.
+            // The daemon then stays up until "closed" below.
+            await model.recordSetupAssistantWindowClosing()
+            WindowPresenter.bringCardToFront()
+            WindowPresenter.logCardVisibility("result shown, closing in 5 s")
+            let watcher = WindowPresenter.watchCardVisibility()
             try? await Task.sleep(for: .seconds(5))
-            AppTermination.requestExit(reason: "provisioning \(phase.rawValue)")
+            watcher.stop()
+            WindowPresenter.logCardVisibility("closing now")
+            await model.recordSetupAssistantWindowClosed()
+            let dryRun = model.display.dryRun ? " (dry run)" : ""
+            AppTermination.requestExit(reason: "provisioning \(phase.rawValue)\(dryRun)")
         }
     }
 

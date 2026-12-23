@@ -16,6 +16,8 @@ public enum ExistingMac {
 
     /// - Parameter deviceState: nil when the daemon has never saved state,
     ///   which is the only time a Mac can still be classified as existing.
+    ///   `reset --device` leaves a state (`resetAt`), so a reset Mac always
+    ///   provisions again.
     public static func applies(
         configuration: Configuration?,
         deviceState: DeviceState?,

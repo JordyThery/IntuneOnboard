@@ -230,11 +230,12 @@ private struct FakeRoot: OnboardingRootServicing {
 @Suite struct OnboardingRootOperationsTests {
     private let runner = ScriptedRunner()
 
+    /// The calling user has uid 501.
     private func operations(items: [OnboardingItem], user: String? = "jordy") -> OnboardingRootOperations {
         OnboardingRootOperations(
             loadConfiguration: { Configuration(onboarding: .init(title: nil, message: nil, items: items)) },
             runner: runner,
-            consoleUserName: { user },
+            userName: { uid in uid == 501 ? user : (uid == 502 ? "console" : nil) },
             download: { _ in throw URLError(.notConnectedToInternet) }
         )
     }
@@ -242,7 +243,7 @@ private struct FakeRoot: OnboardingRootServicing {
     /// The exclusion list is enforced by the daemon.
     @Test func excludedConsoleUserIsNeverDemoted() async {
         let ops = operations(items: [OnboardingItem(id: "demote", kind: .demoteUser(exclude: ["jordy"]))])
-        let reply = await ops.demoteConsoleUser(itemID: "demote")
+        let reply = await ops.demoteCaller(itemID: "demote", callerUID: 501)
         #expect(reply.ok)
         #expect(reply.value == "notNeeded")
         #expect(runner.calls.isEmpty, "dseditgroup must not even be consulted")
@@ -252,7 +253,7 @@ private struct FakeRoot: OnboardingRootServicing {
     @Test func usernameContainingYesIsNotMistakenForMembership() async {
         runner.stub("dseditgroup", output: "no reyes is NOT a member of admin")
         let ops = operations(items: [OnboardingItem(id: "demote", kind: .demoteUser(exclude: []))], user: "reyes")
-        let reply = await ops.demoteConsoleUser(itemID: "demote")
+        let reply = await ops.demoteCaller(itemID: "demote", callerUID: 501)
         #expect(reply.value == "notNeeded")
         #expect(runner.calls.count == 1, "no edit call may follow a negative answer")
     }
@@ -260,17 +261,34 @@ private struct FakeRoot: OnboardingRootServicing {
     @Test func nonAdminIsNotNeededAndUnknownItemIsRefused() async {
         runner.stub("dseditgroup", output: "no jordy is NOT a member of admin")
         let ops = operations(items: [OnboardingItem(id: "demote", kind: .demoteUser(exclude: []))])
-        #expect(await ops.demoteConsoleUser(itemID: "demote").value == "notNeeded")
-        #expect(await ops.demoteConsoleUser(itemID: "other").ok == false)
+        #expect(await ops.demoteCaller(itemID: "demote", callerUID: 501).value == "notNeeded")
+        #expect(await ops.demoteCaller(itemID: "other", callerUID: 501).ok == false)
     }
 
     @Test func adminIsDemotedViaDseditgroup() async {
         runner.stub("dseditgroup", output: "yes jordy is a member of admin")
         let ops = operations(items: [OnboardingItem(id: "demote", kind: .demoteUser(exclude: []))])
-        let reply = await ops.demoteConsoleUser(itemID: "demote")
+        let reply = await ops.demoteCaller(itemID: "demote", callerUID: 501)
         #expect(reply.ok)
         #expect(reply.value == "demoted")
         #expect(runner.calls.last?.arguments == ["-o", "edit", "-d", "jordy", "-t", "user", "admin"])
+    }
+
+    /// Fast user switching: the user whose guide asked is demoted, not
+    /// the one at the console.
+    @Test func theCallerIsDemotedNotAnotherUser() async {
+        runner.stub("dseditgroup", output: "yes jordy is a member of admin")
+        let ops = operations(items: [OnboardingItem(id: "demote", kind: .demoteUser(exclude: []))])
+        _ = await ops.demoteCaller(itemID: "demote", callerUID: 501)
+        #expect(runner.calls.allSatisfy { $0.arguments.contains("jordy") && !$0.arguments.contains("console") })
+    }
+
+    @Test func rootAndSystemAccountsAreNeverDemoted() async {
+        let ops = operations(items: [OnboardingItem(id: "demote", kind: .demoteUser(exclude: []))])
+        #expect(await ops.demoteCaller(itemID: "demote", callerUID: 0).ok == false)
+        #expect(await ops.demoteCaller(itemID: "demote", callerUID: 248).ok == false)
+        #expect(await ops.demoteCaller(itemID: "demote", callerUID: 600).ok == false, "no such account")
+        #expect(runner.calls.isEmpty)
     }
 
     @Test func wallpaperDownloadFailureComesBackAsTheErrorText() async {

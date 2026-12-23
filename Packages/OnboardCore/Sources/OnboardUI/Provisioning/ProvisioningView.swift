@@ -93,6 +93,15 @@ public struct ProvisioningView: View {
                 subline
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                // Why preflight failed, so the user and support know.
+                if !display.unreachableHosts.isEmpty {
+                    Text(ProvisioningStrings.unreachable(
+                        display.unreachableHosts.formatted(.list(type: .and))
+                    ))
+                    .font(.subheadline)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             Spacer(minLength: 12)
@@ -206,12 +215,12 @@ public struct ProvisioningView: View {
 
     private func row(_ row: ProvisioningDisplay.Row) -> some View {
         HStack(spacing: 13) {
-            ItemIcon(spec: row.icon, size: 32)
+            ItemIcon(spec: row.displayIcon, size: 32)
                 .frame(width: 32, height: 32)
                 .opacity(row.outcome == .pending ? 0.55 : 1)
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(row.title)
+                Text(row.displayTitle)
                     .font(.body)
                     .fontWeight(row.outcome == .running ? .semibold : .regular)
                     .foregroundStyle(row.outcome == .pending ? .secondary : .primary)
@@ -238,7 +247,7 @@ public struct ProvisioningView: View {
         .padding(.horizontal, 22)
         .padding(.vertical, 9)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(row.title))
+        .accessibilityLabel(Text(row.displayTitle))
         .accessibilityValue(Text(ProvisioningStrings.label(for: row.status)))
     }
 
@@ -284,8 +293,8 @@ public struct ProvisioningView: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
 
-            // Over Setup Assistant there are no buttons, so tell the user
-            // whom to contact.
+            // Over Setup Assistant the window may close on its own, so tell
+            // the user whom to contact.
             if display.failedCount > 0, display.phase.isFinished {
                 Text(display.header.supportText.map { ProvisioningStrings.contactSupport(details: $0) }
                     ?? ProvisioningStrings.contactSupportGeneric)
@@ -294,9 +303,30 @@ public struct ProvisioningView: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
+                // Plain, selectable text: never a link (see supportAddress).
+                if let address = display.header.supportAddress {
+                    Text(verbatim: address)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                }
             }
 
-            if display.phase.isFinished, offersRetry || (onDismiss != nil && canDismiss) {
+            if display.isStalled, presentation == .kiosk {
+                Text(ProvisioningStrings.takingLonger)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
+            }
+
+            // Also while a retry round runs, so the button shows its progress,
+            // and when the run has stalled over Setup Assistant.
+            if display.phase.isFinished || model.isRetryRoundActive || display.isStalled,
+               showsRetry || (onDismiss != nil && canDismiss) {
                 buttons
             }
 
@@ -312,7 +342,7 @@ public struct ProvisioningView: View {
     private var caption: some View {
         if let current = display.currentRow, display.totalCount > 0 {
             Text(ProvisioningStrings.stepCaption(
-                item: current.title,
+                item: current.displayTitle,
                 step: min(display.completedCount + 1, display.totalCount),
                 total: display.totalCount
             ))
@@ -358,8 +388,9 @@ public struct ProvisioningView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
                 .help(ProvisioningStrings.helpButton)
+                .accessibilityLabel(Text(ProvisioningStrings.helpButton))
                 .popover(isPresented: $showsHelp, arrowEdge: .bottom) {
-                    HelpPopover(help: help)
+                    HelpPopover(help: help, opensLinks: presentation != .kiosk)
                 }
             }
         }
@@ -368,16 +399,36 @@ public struct ProvisioningView: View {
     @ViewBuilder
     private var buttons: some View {
         HStack(spacing: 12) {
-            if offersRetry {
-                Button(ProvisioningStrings.retry) {
+            if showsRetry {
+                // Disabled while a round runs, so a failure that returns
+                // within milliseconds still shows that something happened.
+                Button {
                     Task { await model.retry() }
+                } label: {
+                    if model.isRetryInProgress {
+                        // A spinner beside the changed label, as the HIG
+                        // describes for buttons whose action takes a while.
+                        HStack(spacing: 6) {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text(display.attemptInProgress.map {
+                                ProvisioningStrings.retrying(
+                                    attempt: $0,
+                                    of: ProvisioningEngine.maxAutomaticAttempts
+                                )
+                            } ?? ProvisioningStrings.retryingWithoutAttempt)
+                            .monospacedDigit()
+                        }
+                    } else {
+                        Text(ProvisioningStrings.retry)
+                    }
                 }
-                .disabled(model.isRetrying)
+                .disabled(model.isRetryInProgress)
             }
 
             // Omitted, not disabled, when a failed run cannot be dismissed.
             if let onDismiss, canDismiss {
-                Button(display.failedCount > 0 ? ProvisioningStrings.continueAnyway : ProvisioningStrings.done) {
+                Button(continuesPastFailure ? ProvisioningStrings.continueAnyway : ProvisioningStrings.done) {
                     onDismiss()
                 }
                 .keyboardShortcut(.defaultAction)
@@ -386,14 +437,29 @@ public struct ProvisioningView: View {
         .controlSize(.large)
     }
 
+    /// Over Setup Assistant only once automatic retries are used up, so
+    /// Setup Assistant can always go on.
     private var canDismiss: Bool {
-        display.failedCount == 0 || display.allowContinueOnError || alwaysAllowsDismiss
+        if presentation == .kiosk {
+            return display.setupAssistantOutcome == .offersContinueAnyway
+        }
+        return display.failedCount == 0 || display.allowContinueOnError || alwaysAllowsDismiss
     }
 
-    /// Not in kiosk mode, where no one is at the keyboard; the failure is
-    /// reported in the log and the custom attribute.
+    private var continuesPastFailure: Bool {
+        display.failedCount > 0 || (presentation == .kiosk && display.phase != .completed)
+    }
+
+    /// Over Setup Assistant, only next to Continue anyway: before that the
+    /// daemon is still retrying by itself.
     private var offersRetry: Bool {
-        presentation != .kiosk && display.canRetry
+        guard display.canRetry else { return false }
+        return presentation != .kiosk || display.setupAssistantOutcome == .offersContinueAnyway
+    }
+
+    /// Offered, or kept in place, disabled, while the round it started runs.
+    private var showsRetry: Bool {
+        offersRetry || model.isRetryRoundActive
     }
 }
 
@@ -413,14 +479,15 @@ private func previewModel(elapsed: Double, retried: Bool = false) -> Provisionin
         source: FixedProgressSource(snapshot: ProgressSnapshot(
             engineState: base.engineState,
             items: base.items,
-            startedAt: Date.now.addingTimeInterval(-elapsed)
+            startedAt: Date.now.addingTimeInterval(-elapsed),
+            retriesExhausted: base.retriesExhausted
         )),
         loadConfiguration: { DemoScenario.configuration() },
         deviceInfo: DeviceInfo(
             computerName: "MacBook Air",
             modelIdentifier: "Mac15,13",
-            serialNumber: "C304JQC4KM",
-            osVersion: "Version 26.6.2 (Build 25G83)"
+            serialNumber: "C02ABC123DEF",
+            osVersion: "Version 26.0 (Build 25A100)"
         )
     )
     model.start(pollInterval: .seconds(3600))

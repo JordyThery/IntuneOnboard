@@ -121,12 +121,13 @@ public struct OnboardingView: View {
                 }
                 .keyboardShortcut(.defaultAction)
             } else {
-                // Enabled once the active step is done.
+                // Always available except while a step runs: it moves on,
+                // skips an optional step, or says a required one is required.
                 Button(OnboardingStrings.continueButton) {
                     model.advance()
                 }
                 .disabled(!model.canContinue)
-                .keyboardShortcut(model.canContinue ? .defaultAction : nil)
+                .keyboardShortcut(model.canContinue && model.selectedStepIsDone ? .defaultAction : nil)
             }
         }
         .controlSize(.large)
@@ -148,54 +149,24 @@ private struct StepCard: View {
 
     private var isDone: Bool { step.status == .completed }
     private var isActive: Bool { step.id == model.selectedID }
+    /// The profile's text and icon, or the kind's built-in ones.
+    private var presentation: StepPresentation { StepPresentation(item: step.item) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 13) {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(isDone ? AnyShapeStyle(Color.green.opacity(0.14))
-                                 : AnyShapeStyle(.tint.opacity(0.13)))
-                    .frame(width: 34, height: 34)
-                    .overlay {
-                        if isDone {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(.green)
-                        } else {
-                            ItemIcon(spec: step.item.icon ?? .symbol("checklist"), size: 20)
-                        }
-                    }
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(step.item.title?.resolved() ?? step.id)
-                        .font(.headline)
-                        .foregroundStyle(isDone ? .secondary : .primary)
-                    // Full description only on the open card.
-                    if let subtitle = step.item.subtitle?.resolved() {
-                        Text(subtitle)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .lineLimit(isActive ? nil : 1)
-                    }
-                    if isActive, step.record?.outcome == .failed, let message = step.record?.message {
-                        // One localized sentence, so word order can vary.
-                        Text(OnboardingStrings.failure(message: message))
-                            .font(.subheadline)
-                            .foregroundStyle(.red)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-
-                Spacer(minLength: 8)
-
-                if !isDone, !isActive {
-                    Image(systemName: "chevron.down.circle")
-                        .font(.system(size: 18))
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                }
+            // A real button, so the keyboard (with Keyboard navigation on)
+            // and VoiceOver can open any step, not only Continue.
+            Button {
+                if !isActive { model.select(step.id) }
+            } label: {
+                header
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(presentation.title))
+            .accessibilityValue(accessibilityStatus)
+            .accessibilityAddTraits(isActive ? .isSelected : [])
 
             if isActive {
                 OnboardingStepBody(step: step, model: model)
@@ -215,14 +186,78 @@ private struct StepCard: View {
                 }
         }
         .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        // The card's padding opens it too, as before.
         .onTapGesture {
             if !isActive { model.select(step.id) }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(step.item.title?.resolved() ?? step.id))
+        // The open card's own controls stay separate elements.
+        .accessibilityElement(children: .contain)
+    }
+
+    /// Done, or the required notice or failure shown on the open card.
+    private var accessibilityStatus: Text {
+        if isDone { return Text(OnboardingStrings.completedSection) }
+        if isActive, model.requiredNoticeStepID == step.id { return Text(OnboardingStrings.requiredStep) }
+        if isActive, let failure = OnboardingStrings.failure(for: step) { return Text(failure) }
         // `verbatim:` keeps the empty string out of the String Catalog.
-        .accessibilityValue(isDone ? Text(OnboardingStrings.completedSection) : Text(verbatim: ""))
-        .accessibilityAddTraits(isActive ? [] : .isButton)
+        return Text(verbatim: "")
+    }
+
+    private var header: some View {
+        HStack(alignment: .top, spacing: 13) {
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(isDone ? AnyShapeStyle(Color.green.opacity(0.14))
+                             : AnyShapeStyle(.tint.opacity(0.13)))
+                .frame(width: 34, height: 34)
+                .overlay {
+                    if isDone {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.green)
+                    } else {
+                        ItemIcon(spec: presentation.icon, size: 20)
+                    }
+                }
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(presentation.title)
+                    .font(.headline)
+                    .foregroundStyle(isDone ? .secondary : .primary)
+                // Full description only on the open card.
+                if let subtitle = presentation.subtitle {
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(isActive ? nil : 1)
+                }
+                if isActive, model.requiredNoticeStepID == step.id {
+                    Label {
+                        Text(OnboardingStrings.requiredStep)
+                    } icon: {
+                        Image(systemName: "exclamationmark.circle.fill")
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.orange)
+                }
+                if isActive, !isDone, let failure = OnboardingStrings.failure(for: step) {
+                    // One localized sentence, so word order can vary.
+                    Text(failure)
+                        .font(.subheadline)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            if !isDone, !isActive {
+                Image(systemName: "chevron.down.circle")
+                    .font(.system(size: 18))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+        }
     }
 }
 

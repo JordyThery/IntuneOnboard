@@ -34,13 +34,32 @@ struct ValidateConfig: ParsableCommand {
     func run() throws {
         do {
             let configuration = try ConfigLoader.load(overridePath: path)
-            let provisioningCount = configuration.provisioning?.items.count ?? 0
-            let onboardingCount = configuration.onboarding?.items.count ?? 0
-            print("OK — schemaVersion \(configuration.schemaVersion), \(provisioningCount) provisioning item(s), \(onboardingCount) onboarding item(s)")
+            Self.report(for: configuration).forEach { print($0) }
         } catch let error as ConfigLoadError {
             print(error.description)
             throw ArgumentParser.ExitCode(1)
         }
+    }
+}
+
+extension ValidateConfig {
+    static let validatingDocs =
+        "https://github.com/JordyThery/IntuneOnboard/blob/main/Docs/Configuration.md#validating"
+
+    /// The lines printed for a configuration that loaded. Nothing here is an
+    /// error: the exit code stays 0.
+    static func report(for configuration: Configuration) -> [String] {
+        let provisioningCount = configuration.provisioning?.items.count ?? 0
+        let onboardingCount = configuration.onboarding?.items.count ?? 0
+        var lines = ["OK — schemaVersion \(configuration.schemaVersion), \(provisioningCount) provisioning item(s), \(onboardingCount) onboarding item(s)"]
+        lines += configuration.warnings.map { "warning: \($0)" }
+        if provisioningCount == 0, onboardingCount == 0 {
+            lines.append("warning: nothing is configured — the file has no provisioning and no onboarding items")
+        }
+        if configuration.isWholeProfile {
+            lines.append("warning: this looks like a whole .mobileconfig (it has a top-level PayloadContent); extract the inner \(ServiceIdentity.preferencesDomain) payload and validate that — see \(validatingDocs)")
+        }
+        return lines
     }
 }
 
@@ -70,10 +89,12 @@ struct Status: ParsableCommand {
 
     /// The console user's onboarding state; nil when no user is logged in
     /// (for example during Setup Assistant).
+    /// Read without following symbolic links and without moving a damaged
+    /// file aside: this runs as root inside the user's home folder.
     static func consoleUserOnboarding() -> (user: String, state: UserState?)? {
         guard let console = ConsoleUser.current(), console.isRealUser else { return nil }
-        guard let store = StateStore.forUser(named: console.name) else { return nil }
-        return (console.name, (try? store.loadUserState()) ?? nil)
+        guard let file = UserHomeFile.userState(of: console.name) else { return nil }
+        return (console.name, file.read().data.flatMap(StateStore.decodeUserState))
     }
 
     /// One line, as stored by an Intune custom attribute.
@@ -94,6 +115,10 @@ struct Status: ParsableCommand {
     private static func provisioningPhrase(_ device: DeviceState?) -> String {
         guard let device else { return "provisioning: not started" }
         if device.skippedAsExisting { return "provisioning: skipped (existing Mac)" }
+        // Left by `reset --device` before the next run starts.
+        if device.items.isEmpty, device.lastRunAt == nil, device.completedAt == nil {
+            return "provisioning: not started"
+        }
         let terminal = device.items.values.filter { $0.outcome.isTerminal }
         let failed = device.items.values.filter { $0.outcome == .failed }
         if device.completedAt != nil {
@@ -132,6 +157,8 @@ struct Status: ParsableCommand {
             let deviceComplete: Bool
             let deviceCompletedAt: Date?
             let lastRunAt: Date?
+            /// Set by `reset --device`.
+            let deviceResetAt: Date?
             let items: [String: ItemRecord]
             /// Absent when no user is logged in.
             let onboarding: Onboarding?
@@ -140,6 +167,7 @@ struct Status: ParsableCommand {
             deviceComplete: device?.completedAt != nil,
             deviceCompletedAt: device?.completedAt,
             lastRunAt: device?.lastRunAt,
+            deviceResetAt: device?.resetAt,
             items: device?.items ?? [:],
             onboarding: onboarding.map { reported in
                 Onboarding(
@@ -164,7 +192,7 @@ struct Reset: ParsableCommand {
         abstract: "Delete onboarding state for testing. Requires root for device state."
     )
 
-    @Flag(name: .customLong("device"), help: "Remove the device state and marker.")
+    @Flag(name: .customLong("device"), help: "Remove the device state and marker, so provisioning runs again.")
     var device = false
 
     @Option(name: .customLong("user"), help: "Remove the named user's state (repeatable).")
@@ -187,26 +215,64 @@ struct Reset: ParsableCommand {
                 print("reset --device must run as root")
                 throw ArgumentParser.ExitCode(OnboardCore.ExitCode.notRoot.rawValue)
             }
-            try store.reset()
-            print("device state removed")
+            // Leaves a state recording the reset, so `existingMacs` cannot
+            // mark the Mac complete instead of provisioning it again.
+            try store.resetDevice()
+            Self.recordInLog(Self.deviceResetLine)
+            print(Self.deviceResetMessage)
         }
         for user in users {
-            guard let url = Self.userStateFile(for: user) else {
+            guard let file = Self.userStateFile(for: user) else {
                 print("no such account: \(user)")
                 continue
             }
-            if FileManager.default.fileExists(atPath: url.path) {
-                try FileManager.default.removeItem(at: url)
+            // Removed without following symbolic links in the user's folders.
+            switch file.remove() {
+            case .done:
+                Self.recordInLog(Self.userResetLine(for: user))
                 print("user state removed: \(user)")
-            } else {
+            case .absent:
                 print("no state for user: \(user)")
+            case .refused(let reason):
+                print("user state for \(user) not removed: \(reason)")
             }
         }
     }
 
+    static let deviceResetLine = "device state reset by onboardd reset --device"
+
+    /// The daemon is not kept running: after its run it quits, and launchd
+    /// starts it again only at boot or when the app asks it for something.
+    static let startCommand = "sudo launchctl kickstart -k system/\(ServiceIdentity.daemonLabel)"
+
+    static let deviceResetMessage = """
+    device state reset — provisioning runs again at the next daemon start
+    (the next boot, or when the app asks the daemon for something). To start it now:
+      \(startCommand)
+    """
+
+    static func userResetLine(for user: String) -> String {
+        "user state for \(user) reset by onboardd reset --user"
+    }
+
+    static let defaultLogURL = URL(filePath: "/var/log/IntuneOnboard/onboard.log")
+
+    /// Records a reset in `onboard.log` (the sink adds the time) and the
+    /// unified log, so a run that starts afterwards has a visible cause.
+    /// Without write access to the log, only the unified log gets the line.
+    static func recordInLog(_ line: String, logURL: URL = defaultLogURL) {
+        OnboardLog.daemon.notice("\(line, privacy: .public)")
+        let logging = (try? ConfigLoader.load())?.logging ?? Configuration.Logging()
+        RotatingFileSink(
+            fileURL: logURL,
+            maxFileSizeMB: logging.maxFileSizeMB,
+            keepArchives: logging.keepArchives
+        ).write(line)
+    }
+
     /// The user's onboarding state in their home directory: the file the app
     /// writes and `status` reads. nil when the account has no home directory.
-    static func userStateFile(for user: String) -> URL? {
-        StateStore.forUser(named: user)?.userStateURL()
+    static func userStateFile(for user: String) -> UserHomeFile? {
+        UserHomeFile.userState(of: user)
     }
 }

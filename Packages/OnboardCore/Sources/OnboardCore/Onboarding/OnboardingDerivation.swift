@@ -121,7 +121,8 @@ public enum WallpaperLocation {
     )
 
     /// Local path for a source. Downloads are named by URL hash prefix and
-    /// file name, so names cannot collide.
+    /// file name, so names cannot collide. Root writes the file, so the
+    /// name keeps only letters, digits, '.', '_' and '-' from the URL.
     public static func destination(
         for source: OnboardingItem.Source,
         in directory: URL = sharedDirectory
@@ -132,8 +133,17 @@ public enum WallpaperLocation {
         case .remote(let url):
             let digest = SHA256.hash(data: Data(url.absoluteString.utf8))
             let prefix = digest.map { String(format: "%02x", $0) }.joined().prefix(8)
-            return directory.appending(path: "\(prefix)-\(url.lastPathComponent)")
+            return directory.appending(path: "\(prefix)-\(safeFileName(url.lastPathComponent))")
         }
+    }
+
+    /// Other characters become "_"; an empty or bare "/" name becomes
+    /// "wallpaper". Ordinary names are unchanged.
+    static func safeFileName(_ name: String) -> String {
+        guard name != "/", !name.isEmpty else { return "wallpaper" }
+        let allowed = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")
+        let safe = String(name.prefix(100).map { allowed.contains($0) ? $0 : "_" })
+        return safe
     }
 }
 
@@ -197,8 +207,40 @@ public enum OnboardingDerivation {
         case .demoteUser(let exclude):
             let user = probes.currentUserName()
             if exclude.contains(user) { return .completed }
-            // Group membership decides, whatever the record says.
+            // A demotion runs once per user: once it has demoted the user,
+            // or found a standard account, it stays done until
+            // `reset --user`, even if the user becomes an administrator
+            // again later (for example with Privileges).
+            if record.map(isFinishedDemotion) == true { return .completed }
+            // Otherwise group membership decides; a failed demotion is
+            // tried again while the user is an administrator.
             return await probes.isMemberOfAdminGroup(user) ? .suggested : .completed
+        }
+    }
+
+    /// A demotion that demoted the user (success) or found a standard
+    /// account (not needed). The status is checked as well: "skipped" is
+    /// also the outcome of other records, and only these two count.
+    public static func isFinishedDemotion(_ record: ItemRecord) -> Bool {
+        switch (record.outcome, record.status) {
+        case (.success, .done), (.skipped, .notNeeded): true
+        default: false
+        }
+    }
+
+    /// Step types whose "done" comes from measuring the system, so it can
+    /// replace a failed record: the admin group (demoteUser), the current
+    /// wallpaper as reported by desktoppr (wallpaper), and the file of an
+    /// `open` step with `validatePath`. Not dock, message or a manual open
+    /// step (their status comes from the record), and not defaultApps,
+    /// which counts a target with no installed candidate as done without
+    /// measuring it.
+    public static func measuresResultReliably(_ item: OnboardingItem) -> Bool {
+        guard item.enabled else { return false }
+        switch item.kind {
+        case .demoteUser, .wallpaper: return true
+        case .open(_, .validatePath): return item.validatePath != nil
+        case .open(_, .manual), .message, .dock, .defaultApps: return false
         }
     }
 
@@ -206,6 +248,17 @@ public enum OnboardingDerivation {
         switch record?.outcome {
         case .success, .skipped: .completed
         default: .suggested
+        }
+    }
+}
+
+extension OnboardingItem {
+    /// The step asks the daemon to do part of its work (a wallpaper
+    /// download or the demotion).
+    public var usesRootService: Bool {
+        switch kind {
+        case .demoteUser, .wallpaper: true
+        case .message, .dock, .defaultApps, .open: false
         }
     }
 }

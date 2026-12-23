@@ -7,6 +7,11 @@ public enum ProvisioningNews: Equatable, Sendable {
     case nothing
     /// Still running.
     case inProgress
+    /// No `progress.json`: the daemon has not run since it was installed
+    /// or since `reset --device`. It starts at the next boot, when the
+    /// app asks it for something, or with `launchctl kickstart`. Shown
+    /// like `inProgress`, but not reported as progress.
+    case notStarted
     /// Failed, and not yet shown to this user.
     case unseenFailure
     /// `requireADE` is set and the Mac was not enrolled through ADE. Neither
@@ -15,12 +20,12 @@ public enum ProvisioningNews: Equatable, Sendable {
     case ineligible
 
     /// - Parameters:
-    ///   - snapshot: the daemon's last progress; nil if it has not published
-    ///     yet, which is treated as in progress.
+    ///   - snapshot: the daemon's last progress; nil if it has not
+    ///     published yet (`notStarted`).
     ///   - dismissedRunAt: `UserState.dismissedProvisioningRunAt`.
     public init(snapshot: ProgressSnapshot?, dismissedRunAt: Date?) {
         guard let snapshot else {
-            self = .inProgress
+            self = .notStarted
             return
         }
         if snapshot.ineligible {
@@ -47,6 +52,14 @@ public enum ProvisioningNews: Equatable, Sendable {
 /// login. Outstanding onboarding always shows; provisioning shows only when it
 /// has something new to report.
 public enum UserSessionGate {
+    /// The login-time app (`--mode user`) runs only for real users. If the
+    /// agent loads for Setup Assistant's own account, the app must not show
+    /// the guide there or write that account's state; the window over Setup
+    /// Assistant is the daemon's `--mode setup-assistant` launch.
+    public static func userModeMayRun(accountName: String) -> Bool {
+        ConsoleUser(name: accountName, uid: 0, gid: 0).isRealUser
+    }
+
     /// - Parameters:
     ///   - deviceCompleted: the completion marker exists.
     ///   - hasOutstandingUserWork: onboarding steps remain.

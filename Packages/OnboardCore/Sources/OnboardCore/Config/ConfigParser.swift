@@ -15,7 +15,7 @@ public enum ConfigParser {
             ))
         }
 
-        let configuration = Configuration(
+        var configuration = Configuration(
             schemaVersion: schemaVersion,
             dryRun: decoder.bool("dryRun") ?? false,
             organization: parseOrganization(decoder.child("organization")),
@@ -27,12 +27,24 @@ public enum ConfigParser {
             onboarding: parseOnboarding(decoder.child("onboarding")),
             logging: parseLogging(decoder.child("logging"))
         )
+        configuration.warnings = collector.warnings
 
         // Unread keys are reported only when parsing otherwise succeeded;
         // a failed parse leaves keys unread legitimately.
         var errors = collector.errors
         if errors.isEmpty { errors = collector.unknownKeyErrors }
         return (errors.isEmpty ? configuration : nil, errors)
+    }
+
+    /// Allowed ranges for numbers. Outside them a value is clamped (see
+    /// `PlistDecoder.int(_:clampedTo:)`). Documented in Configuration.md.
+    enum Ranges {
+        static let networkTimeoutSeconds = 1...300
+        static let logMaxFileSizeMB = 1...1024
+        static let logKeepArchives = 0...100
+        static let itemTimeoutSeconds = 1...86_400
+        static let waitSeconds = 1...3600
+        static let dockWaitSeconds = 0...3600
     }
 
     // MARK: - Sections
@@ -90,7 +102,7 @@ public enum ConfigParser {
         return Configuration.Network(
             requiredURLs: parseURLList(decoder, key: "requiredURLs"),
             warnURLs: parseURLList(decoder, key: "warnURLs"),
-            timeoutSeconds: decoder.int("timeoutSeconds") ?? 30
+            timeoutSeconds: decoder.int("timeoutSeconds", clampedTo: Ranges.networkTimeoutSeconds) ?? 30
         )
     }
 
@@ -142,8 +154,8 @@ public enum ConfigParser {
     private static func parseLogging(_ decoder: PlistDecoder?) -> Configuration.Logging {
         guard let decoder else { return Configuration.Logging() }
         return Configuration.Logging(
-            maxFileSizeMB: decoder.int("maxFileSizeMB") ?? 10,
-            keepArchives: decoder.int("keepArchives") ?? 3
+            maxFileSizeMB: decoder.int("maxFileSizeMB", clampedTo: Ranges.logMaxFileSizeMB) ?? 10,
+            keepArchives: decoder.int("keepArchives", clampedTo: Ranges.logKeepArchives) ?? 3
         )
     }
 
@@ -184,14 +196,26 @@ public enum ConfigParser {
         case "installomator":
             if let label = decoder.requiredString("label") {
                 let options = validateOptions(decoder.stringArray("options") ?? [], decoder: decoder, key: "options")
-                kind = .installomator(label: label, options: options)
+                // Installomator evaluates any argument containing "=", the
+                // label too, so the label is held to the shape labels have.
+                if label.wholeMatch(of: /[A-Za-z0-9_-]+/) == nil {
+                    decoder.errors.add(ConfigError(
+                        path: "\(decoder.path).label",
+                        kind: .invalidValue("an Installomator label has only letters, digits, '_' and '-'")
+                    ))
+                    kind = nil
+                } else {
+                    kind = .installomator(label: label, options: options)
+                }
             } else {
                 kind = nil
             }
         case "script":
             kind = parseScript(decoder).map(ProvisioningItem.Kind.script)
         case "wait":
-            if let seconds = decoder.int("seconds"), seconds > 0 {
+            // 0 and below were always rejected; only the maximum is new.
+            if let raw = decoder.int("seconds"), raw > 0,
+               let seconds = decoder.int("seconds", clampedTo: Ranges.waitSeconds) {
                 kind = .wait(seconds: seconds, message: decoder.localizedText("message"))
             } else {
                 decoder.errors.add(ConfigError(path: "\(decoder.path).seconds", kind: .invalidValue("wait needs a positive 'seconds'")))
@@ -223,7 +247,7 @@ public enum ConfigParser {
             icon: decoder.icon("icon"),
             required: decoder.bool("required") ?? true,
             enabled: decoder.bool("enabled") ?? true,
-            timeout: decoder.int("timeout"),
+            timeout: decoder.int("timeout", clampedTo: Ranges.itemTimeoutSeconds),
             validatePath: decoder.string("validatePath")
         )
     }
@@ -368,7 +392,7 @@ public enum ConfigParser {
             kind = .dock(OnboardingItem.DockSpec(
                 strategies: strategies,
                 items: decoder.stringArray("items") ?? [],
-                waitForItemsTimeout: decoder.int("waitForItemsTimeout") ?? 0,
+                waitForItemsTimeout: decoder.int("waitForItemsTimeout", clampedTo: Ranges.dockWaitSeconds) ?? 0,
                 restartDock: decoder.bool("restartDock") ?? true
             ))
         case "defaultApps":
@@ -421,7 +445,7 @@ public enum ConfigParser {
             buttonTitle: decoder.localizedText("buttonTitle"),
             required: decoder.bool("required") ?? true,
             enabled: decoder.bool("enabled") ?? true,
-            timeout: decoder.int("timeout") ?? 600,
+            timeout: decoder.int("timeout", clampedTo: Ranges.itemTimeoutSeconds) ?? 600,
             validatePath: decoder.string("validatePath")
         )
     }

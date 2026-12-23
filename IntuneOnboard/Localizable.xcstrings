@@ -17,9 +17,27 @@
             "value" : "Intune Onboard"
           }
         },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intune Onboard"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
+            "value" : "Intune Onboard"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intune Onboard"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
             "value" : "Intune Onboard"
           }
         }

@@ -7,6 +7,9 @@ import SwiftUI
 /// no browser is available during Setup Assistant.
 struct HelpPopover: View {
     let help: Configuration.Help
+    /// Over Setup Assistant a Markdown link in the message must not open a
+    /// browser, so link opens are discarded there.
+    var opensLinks = true
 
     var body: some View {
         VStack(spacing: 12) {
@@ -22,6 +25,13 @@ struct HelpPopover: View {
                     .font(.callout)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                    .environment(\.openURL, OpenURLAction { url in
+                        guard opensLinks else {
+                            OnboardLog.app.notice("help link not opened over Setup Assistant: \(url.host() ?? "", privacy: .public)")
+                            return .discarded
+                        }
+                        return .systemAction
+                    })
             }
 
             if let url = help.url {

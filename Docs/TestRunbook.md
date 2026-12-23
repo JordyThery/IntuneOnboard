@@ -53,9 +53,9 @@ During Setup Assistant:
 
 | Keys | Action |
 |---|---|
-| ⌘L | Log panel. **Export…** writes all logs to `/Users/Shared/IntuneOnboardLogs-<timestamp>`. |
+| ⌘L | Log panel. **Export…** writes all logs to `/Users/Shared/IntuneOnboardLogs-<timestamp>` and shows the folder name; Finder does not open. |
 | ⌃⌥⌘Q | Quit the window. Provisioning continues. |
-| Space | Serial number barcode. |
+| Space | Serial number barcode. With Keyboard navigation on, Space presses the focused button instead. |
 | ⌃⌥⌘T | Root Terminal (macOS), if the window cannot be quit. |
 
 If the window shows "Waiting for the configuration profile…", check that the
@@ -78,7 +78,17 @@ log show --last boot --info \
     > ~/Desktop/onboard/unified.log
 ```
 
-Session and window events are only in the unified log.
+Session and window events are only in the unified log, and so are the
+guide's own lines: the `onboarding …` lines, "daemon not answering" and the
+dry-run completion line. `onboard.log` is written by the background service
+only. To find the guide's lines (run this from an administrator account; a
+demoted user can't read these entries):
+
+```sh
+log show --last 1d --info \
+    --predicate 'subsystem == "be.jordythery.intuneonboard" AND category == "app"' \
+    | grep onboarding
+```
 
 ## Re-running
 

@@ -56,7 +56,7 @@ Italian, following the Mac's language. Include an `en` entry in every localized 
 | `installomator` | dict | — | [Below](#installomator). |
 | `provisioning` | dict | — | [Below](#provisioning). |
 | `onboarding` | dict | — | [Below](#onboarding). |
-| `logging` | dict | — | `maxFileSizeMB` (int, `10`), `keepArchives` (int, `3`). |
+| `logging` | dict | — | `maxFileSizeMB` (int, `10`, 1–1024), `keepArchives` (int, `3`, 0–100). See [number ranges](#number-ranges). |
 
 ## `existingMacs`
 
@@ -73,10 +73,10 @@ is shown to any user on it. New Macs get the full flow.
 The decision is taken once, before the first run, and stored in
 `device.json` (`skippedAsExisting`), so a new Mac never turns into an
 existing one later. Turning the rule off afterwards does not undo it. To run
-a skipped Mac anyway, give it a profile without `skip`, then run
-`sudo "$ONBOARDD" reset --device --user <name>` (`$ONBOARDD` is the daemon's
-path; see Validating); with `skip` still on, the
-Mac is classified again and skipped again.
+a skipped Mac anyway, run `sudo "$ONBOARDD" reset --device --user <name>`
+(`$ONBOARDD` is the daemon's path; see Validating). A reset Mac always runs
+provisioning again, with `skip` on or off, and is never classified as
+existing afterwards.
 
 Deploy the profile before or together with the package. Without it, an
 existing Mac that installs the package waits for the profile like any other
@@ -99,8 +99,8 @@ Mac, and shows that it is waiting.
 | `name` | string | required | Shown when there is no `logo`. |
 | `logo` | icon | — | Window header. |
 | `accentColor` | string | system blue | `#RRGGBB`. |
-| `supportText` | localized | — | Shown when provisioning fails. |
-| `supportURL` | URL | — | |
+| `supportText` | localized | — | Shown when a provisioning item fails. |
+| `supportURL` | URL | — | Shown as plain text under `supportText` when a provisioning item fails, without `https://`. It can be selected but is never opened, so no browser starts over Setup Assistant. |
 | `help` | dict | — | Adds a help button. Keys: `title` (localized), `message` (localized, Markdown), `url` (URL, shown as a QR code). |
 
 ```xml
@@ -134,7 +134,7 @@ installed.
 |---|---|---|---|
 | `requiredURLs` | [URL] | `[]` | Provisioning stops if any is unreachable (exit 13). |
 | `warnURLs` | [URL] | `[]` | Logged only. |
-| `timeoutSeconds` | int | `30` | Per URL. |
+| `timeoutSeconds` | int | `30` | Per URL. 1–300. |
 
 ## `installomator`
 
@@ -162,16 +162,38 @@ appended.
 
 - Items run in order; a failure does not stop the remaining items.
 - A failed **required** item withholds the completion marker.
-- A failed item is retried automatically up to three times. After that it is
-  retried only when a user presses **Try again**. Preflight failures follow the
-  same limit.
-- During Setup Assistant the window shows the failure and `supportText`. With
-  `allowContinueOnError` it closes after five seconds; without it, it stays
-  until the session ends.
-- At the next login the failure is shown before onboarding, with **Try again**
-  and **Continue anyway**. **Continue anyway** requires `allowContinueOnError`
-  unless onboarding is configured. Dismissing the window is remembered until a
-  later run fails.
+- A failed item is tried at most three times in total: the first attempt and
+  two automatic retries. After that it is retried only when a user presses
+  **Retry failed items**, which starts a new round of three. Preflight
+  failures follow the same limit; failures less than 30 seconds apart count
+  as one, so a network that is still coming up does not use up the attempts.
+  After a preflight failure, **Retry failed items** runs preflight and the
+  device name again before the items. If that preflight fails, the result is
+  shown at once and nothing is retried automatically; press the button again
+  to try again. It is not offered when `requireADE` excludes the Mac. While
+  a round runs, the button is disabled and shows which attempt is running.
+- When preflight cannot reach a `requiredURLs` address, the window names the
+  address's host, over Setup Assistant and at login.
+- During Setup Assistant the window shows the failure (with `supportText`
+  when an item failed), and never keeps Setup Assistant from going on:
+  - With `allowContinueOnError` it closes after five seconds.
+  - Without it, once the automatic retries are used up, it shows **Retry
+    failed items** and **Continue anyway**. **Continue anyway** closes the
+    window so Setup Assistant can create the user account. The completion
+    marker stays withheld, and `onboard.log` records the failed item ids.
+  - With `dryRun` it always closes five seconds after the run, whatever the
+    result. A dry run whose preflight failed is not retried until a user
+    logs in.
+  - Once the window has closed, it is not shown again during Setup
+    Assistant.
+  - If setup makes no progress for longer than the running item's
+    `timeout` plus two minutes (twelve minutes before the first item), the
+    window says that setup is taking longer than expected and offers
+    **Continue anyway**.
+- At the next login the failure is shown before onboarding, with **Retry
+  failed items** and **Continue anyway**. **Continue anyway** requires
+  `allowContinueOnError` unless onboarding is configured. Dismissing the
+  window is remembered until a later run fails.
 
 ### Device name
 
@@ -203,7 +225,7 @@ unchanged.
 | `title`, `message` | localized | — | |
 | `launchOnCompletion` | string | — | App path, `bundleid:` or URL, opened when the user presses Done. |
 | `hideOtherApps` | bool | `true` | Hides other apps once, at launch. |
-| `allowQuit` | bool | `true` | `false` disables quitting, closing and minimizing until all steps are done. |
+| `allowQuit` | bool | `true` | `false` disables quitting, closing and minimizing until all steps are done. Logging out, restarting and shutting down still go through; the guide opens again at the next login. |
 | `windowPosition` | string | `center` | `center` or `focus`. `focus` covers every screen behind the window. |
 | `background` | icon | current wallpaper | Backdrop for `focus`. |
 | `blur` | bool | `false` | Blurs the `focus` backdrop. |
@@ -221,17 +243,38 @@ removed when all steps are done. Preview with
 | `kind` | string | required | |
 | `title`, `subtitle` | localized | per kind | |
 | `icon` | icon | per kind | |
-| `required` | bool | `true` | A failure withholds the completion marker. |
+| `required` | bool | `true` | A failure withholds the completion marker. Onboarding: the step cannot be skipped. |
 | `enabled` | bool | `true` | Disabled items are skipped. |
-| `timeout` | int | per kind | Seconds. Used by provisioning items; accepted on onboarding items but has no effect there. |
+| `timeout` | int | per kind | Seconds, 1–86400. Used by provisioning items; accepted on onboarding items but has no effect there. |
 | `validatePath` | string | — | Must exist after the item succeeds, or it fails. |
 
 Onboarding items also accept `mode` (`automatic` or `interactive`) and
 `buttonTitle` (localized). `defaultApps` and `open` are always interactive.
 
+Without a `title`, `subtitle` or `icon`, an item shows the kind's built-in
+one, in the user's language. The `id` is never shown.
+
+| Kind | Built-in title | Built-in icon |
+|---|---|---|
+| `message` | Information | `info.circle` |
+| `wallpaper` | Wallpaper | `photo` |
+| `dock` | Dock | `dock.rectangle` |
+| `defaultApps` | Default apps | `checkmark.rectangle.stack` |
+| `demoteUser` | Standard account | `person.crop.circle.badge.checkmark` |
+| `open` | Open *app name* or Open *website host*; Open app when the app is not installed yet | the app's icon, `globe` for a website, or `arrow.up.forward.app` for another link |
+| `installomator` | App installation | `app.dashed` |
+| `script` | Configuration | `gearshape` |
+| `wait` | Getting ready | `hourglass` |
+| `awaitPath` | Checking your Mac | `magnifyingglass` |
+
+Onboarding kinds other than `message` also have a built-in subtitle, such as
+"Add the recommended apps to your Dock." Provisioning items have none.
+
 An item ends as **success**, **skipped** (not applicable, or already in the
-desired state) or **failed**. The completion marker is written when every
-required item succeeded or was skipped.
+desired state) or **failed**. The provisioning completion marker is written
+when every required item succeeded or was skipped. The onboarding marker also
+waits until the user has gone through every step; see
+[Onboarding behavior](Onboarding-Behavior.md#status).
 
 ## Provisioning items
 
@@ -241,7 +284,7 @@ Timeout 1800.
 
 | Key | Type | Notes |
 |---|---|---|
-| `label` | string | Required. |
+| `label` | string | Required. Letters, digits, `_` and `-` only, like every Installomator label. |
 | `options` | [string] | Added after `defaultOptions`; same rules. |
 
 ### `script`
@@ -250,7 +293,7 @@ Timeout 1800.
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
-| `script` or `path` | string | one required | `path` must be a regular file owned by root and not writable by group or others. |
+| `script` or `path` | string | one required | `path` must be a regular file owned by root and not writable by group or others. Every folder above it must be too; otherwise the item fails when it would run, and the profile still loads with a warning. |
 | `interpreter` | string | `/bin/zsh` | `/bin/zsh` or `/bin/bash`. |
 | `arguments` | [string] | `[]` | |
 | `successExitCodes` | [int] | `[0]` | |
@@ -263,7 +306,7 @@ temporary directory; `$0` is that copy's path.
 
 | Key | Type | Notes |
 |---|---|---|
-| `seconds` | int | Required. Also the timeout. |
+| `seconds` | int | Required, at least 1; at most 3600. Also the timeout. |
 | `message` | localized | |
 
 ### `awaitPath`
@@ -287,7 +330,7 @@ Informational. Completes when viewed.
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
-| `source` | path or URL, or an array | required | URLs are downloaded to `/Library/Application Support/IntuneOnboard/`. |
+| `source` | path or URL, or an array | required | URLs are downloaded to `/Library/Application Support/IntuneOnboard/wallpaper/`. The file name keeps only letters, digits, `.`, `_` and `-` from the URL. |
 | `sha256` | string | — | Verified after download. Only with a single source. |
 | `allowKeepExisting` | bool | `false` | Offers keeping the current wallpaper. |
 
@@ -299,7 +342,7 @@ A local `source` that does not exist is skipped.
 |---|---|---|---|
 | `dockStrategy` | `keep`, `add` or `replace`, or an array | `add` | An array shows the options with a preview. |
 | `items` | [string] | `[]` | Paths or `bundleid:`. Missing apps are skipped. |
-| `waitForItemsTimeout` | int | `0` | Seconds to wait for listed apps to be installed. |
+| `waitForItemsTimeout` | int | `0` | Seconds to wait for listed apps to be installed, 0–3600. |
 | `restartDock` | bool | `true` | |
 
 ### `defaultApps`
@@ -325,11 +368,43 @@ skipped.
 
 ### `demoteUser`
 
-Removes the signed-in user from the admin group.
+Removes the user whose guide runs the step from the admin group. With fast
+user switching that is the guide's own user, not whoever is at the screen.
+Root and system accounts are never demoted.
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `exclude` | [string] | `[]` | Accounts never demoted. |
+
+A demoted account loses Remote Login (SSH) when Remote Login is limited to
+administrators.
+
+A demotion runs once per user. When it has demoted the user, or the guide
+finds that the user is already a standard user, the step is done for that
+user: it stays done after a relaunch and never starts by itself again, also
+when the user becomes an administrator later. With Privileges, for example,
+a user who is demoted by the guide can still get temporary administrator
+rights while the guide is open. A failed demotion is tried again. To run the
+step again, use `onboardd reset --user <name>`.
+
+## Number ranges
+
+Numbers are kept within these limits. A value outside them is set to the
+nearest limit, and `onboard.log` and `onboardd validate-config` show a
+warning that names the key, the value and the limit used, for example
+`network.timeoutSeconds is 0; using the minimum 1 (allowed 1–300)`. The
+profile still loads. A negative number, or a value that is not a number, is
+a profile error.
+
+| Key | Range |
+|---|---|
+| `network.timeoutSeconds` | 1–300 |
+| `logging.maxFileSizeMB` | 1–1024 |
+| `logging.keepArchives` | 0–100 |
+| `timeout` (items) | 1–86400 |
+| `wait` `seconds` | 1–3600 (0 is a profile error, as before) |
+| `dock` `waitForItemsTimeout` | 0–3600 |
+| `existingMacs.setupOlderThanHours` | 1–8760 (outside it: a profile error, as before) |
 
 ## Exit codes
 
@@ -339,7 +414,7 @@ Removes the signed-in user from the admin group.
 | `10` | Not running as root |
 | `12` | Not ADE-enrolled while `requireADE` is set |
 | `13` | A required URL is unreachable |
-| `30` | Completed with errors, or no configuration within ten minutes |
+| `30` | Completed with errors, no configuration within ten minutes, or an unreadable `device.json` |
 
 ## Validating
 
@@ -352,6 +427,16 @@ sudo install -o root -g wheel -m 644 my-settings.plist /tmp/check.plist
 sudo "$ONBOARDD" validate-config --path /tmp/check.plist
 ```
 
-Validate the bare `.plist`; a wrapped `.mobileconfig` reports `0` items. For
+Validate the settings `.plist`, not a whole `.mobileconfig`. To check a
+`.mobileconfig`, extract its `be.jordythery.intuneonboard` payload first
+(`PayloadContent.0` when it is the first payload):
+
+```sh
+plutil -extract PayloadContent.0 xml1 -o my-settings.plist my-profile.mobileconfig
+```
+
+A file with no provisioning and no onboarding items loads, but prints
+`warning: nothing is configured`; a whole `.mobileconfig` adds a warning to
+extract the payload. Both exit with `0`, as do other warnings. For
 upload, the file must not start with a BOM or whitespace, and XML comments
 must not contain `--`.

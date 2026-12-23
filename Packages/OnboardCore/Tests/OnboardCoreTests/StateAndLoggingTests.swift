@@ -63,6 +63,42 @@ import Testing
         // The next load finds no state.
         #expect(try store.loadDeviceState() == nil)
     }
+
+    /// A damaged device.json makes the state unknown, also at every later
+    /// daemon start, so a finished Mac is not provisioned again and an
+    /// unfinished one is not classified as existing.
+    @Test func damagedDeviceStateStaysUnreadableUntilReset() throws {
+        let store = try makeStore()
+        defer { try? store.reset() }
+        #expect(store.checkDeviceState() == .absent)
+
+        try FileManager.default.createDirectory(at: store.stateDirectory, withIntermediateDirectories: true)
+        try Data("{not json".utf8).write(to: store.deviceStateURL)
+        #expect(store.checkDeviceState() == .unreadable)
+        #expect(store.checkDeviceState() == .unreadable, "the next start still knows")
+
+        try store.resetDevice()
+        guard case .readable(let state) = store.checkDeviceState() else {
+            Issue.record("reset --device leaves a readable state")
+            return
+        }
+        #expect(state.completedAt == nil)
+    }
+
+    /// A file restored by hand is used, even with the damaged copy beside it.
+    @Test func restoredDeviceStateIsReadAgain() throws {
+        let store = try makeStore()
+        defer { try? store.reset() }
+        try FileManager.default.createDirectory(at: store.stateDirectory, withIntermediateDirectories: true)
+        try Data("{not json".utf8).write(to: store.corruptDeviceStateURL)
+        #expect(store.checkDeviceState() == .unreadable)
+        try store.saveDeviceState(DeviceState(completedAt: .now))
+        guard case .readable(let state) = store.checkDeviceState() else {
+            Issue.record("expected the restored state")
+            return
+        }
+        #expect(state.completedAt != nil)
+    }
 }
 
 @Suite struct RotatingFileSinkTests {
@@ -354,9 +390,9 @@ import Testing
         }
     }
 
-    /// No snapshot yet counts as in progress.
-    @Test func nothingPublishedYetIsInProgress() {
-        #expect(ProvisioningNews(snapshot: nil, dismissedRunAt: nil) == .inProgress)
+    /// No snapshot yet is "not started", not progress (test4).
+    @Test func nothingPublishedYetIsNotStarted() {
+        #expect(ProvisioningNews(snapshot: nil, dismissedRunAt: nil) == .notStarted)
     }
 
     @Test func aCleanRunSaysNothing() {
@@ -422,10 +458,10 @@ import Testing
         let plain = DeviceInfo(
             computerName: "MacBook Air",
             modelIdentifier: "Mac15,13",
-            serialNumber: "C304JQC4KM",
+            serialNumber: "C02ABC123DEF",
             osVersion: "macOS 27.0"
         )
-        #expect(plain.summary.contains("C304JQC4KM"))
+        #expect(plain.summary.contains("C02ABC123DEF"))
     }
 
     /// Reads the real device.
@@ -487,10 +523,10 @@ private struct FailingRunner: ProcessRunning {
 
     @Test func summarizeKeepsOnlyMatchingLines() {
         let text = """
-        2026-09-17 INFO  : chatty detail nobody needs
-        2026-09-17 REQ   : Downloading MicrosoftOfficeBusinessPro
-        2026-09-17 INFO  : more chatter
-        2026-09-17 REQ   : Installed MicrosoftOfficeBusinessPro
+        2026-03-04 INFO  : chatty detail nobody needs
+        2026-03-04 REQ   : Downloading MicrosoftOfficeBusinessPro
+        2026-03-04 INFO  : more chatter
+        2026-03-04 REQ   : Installed MicrosoftOfficeBusinessPro
         """
         let summary = LogInspection.summarize(text, patterns: ["REQ"])
         #expect(summary.split(separator: "\n").count == 2)
@@ -519,6 +555,30 @@ private struct FailingRunner: ProcessRunning {
         #expect(folder.lastPathComponent.hasPrefix("IntuneOnboardLogs-"))
         let copied = folder.appending(path: source.lastPathComponent)
         #expect(try String(contentsOf: copied, encoding: .utf8) == "hello from the onboarding log")
+    }
+
+    /// The folder name is yyyyMMdd-HHmmss with no colon, which Finder shows
+    /// as a slash and some file systems and archive tools reject.
+    @Test func exportFolderNameHasNoColon() throws {
+        let parent = URL(filePath: NSTemporaryDirectory())
+            .appending(path: "export-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: parent) }
+
+        var components = DateComponents()
+        components.calendar = .current
+        components.timeZone = .current
+        components.year = 2026
+        components.month = 12
+        components.day = 21
+        components.hour = 0
+        components.minute = 36
+        components.second = 41
+        let now = try #require(components.date)
+
+        let folder = try LogInspection.export([], to: parent, now: now)
+        #expect(!folder.lastPathComponent.contains(":"))
+        #expect(folder.lastPathComponent == "IntuneOnboardLogs-20261221-003641")
     }
 
     /// Export copies a file shared by several tabs once.
@@ -555,11 +615,11 @@ private struct FailingRunner: ProcessRunning {
     /// Hides Microsoft's benign "Package Authoring Error" lines.
     @Test func installerNoiseIsDroppedEvenThoughItSaysError() {
         let text = """
-        2026-09-17 11:27:16+02:00 Mac installd[512]: IFJS: Package Authoring Error: access to path "/Library/Managed Preferences/com.microsoft.office.plist" requires <options allow-external-scripts='true'>
-        2026-09-17 11:27:16+02:00 Mac installd[512]: IFJS: Package Authoring Error: access to path "/Applications/Microsoft Teams.app" requires <options allow-external-scripts='true'>
-        2026-09-17 11:27:18+02:00 Mac installd[512]: -[IFDInstallController(Private) _buildInstallPlanReturningError:]: location = file://localhost
-        2026-09-17 11:27:20+02:00 Mac installd[512]: Installed "Microsoft Office" ()
-        2026-09-17 11:27:21+02:00 Mac installd[512]: Install Failed: Error Domain=PKInstallErrorDomain Code=112
+        2026-03-04 11:52:16+02:00 Mac installd[3141]: IFJS: Package Authoring Error: access to path "/Library/Managed Preferences/com.microsoft.office.plist" requires <options allow-external-scripts='true'>
+        2026-03-04 11:52:16+02:00 Mac installd[3141]: IFJS: Package Authoring Error: access to path "/Applications/Microsoft Teams.app" requires <options allow-external-scripts='true'>
+        2026-03-04 11:52:18+02:00 Mac installd[3141]: -[IFDInstallController(Private) _buildInstallPlanReturningError:]: location = file://localhost
+        2026-03-04 11:52:20+02:00 Mac installd[3141]: Installed "Microsoft Office" ()
+        2026-03-04 11:52:21+02:00 Mac installd[3141]: Install Failed: Error Domain=PKInstallErrorDomain Code=112
         """
         let cleaned = LogInspection.removeNoise(text, patterns: LogFile.installerNoise)
 
@@ -580,9 +640,9 @@ private struct FailingRunner: ProcessRunning {
     /// Hides PackageKit sandbox lines, which contain this app's bundle id.
     @Test func packageKitSandboxScaffoldingIsDroppedButOutcomesSurvive() {
         let text = """
-        2026-09-17 12:02:04+02:00 Mac installd[512]: PackageKit: Executing script "preinstall" in /Library/InstallerSandboxes/.PKInstallSandboxManager/E6FCC341/activeSandbox/Scripts/be.jordythery.intuneonboard.9bWoVD
-        2026-09-17 12:02:05+02:00 Mac installd[512]: PackageKit: Parent bundle be.jordythery.intuneonboard will be atomically shoved.
-        2026-09-17 12:02:05+02:00 Mac installd[512]: PackageKit: Writing receipt for be.jordythery.intuneonboard to /var/db/receipts
+        2026-03-04 12:31:04+02:00 Mac installd[3141]: PackageKit: Executing script "preinstall" in /Library/InstallerSandboxes/.PKInstallSandboxManager/E6FCC341/activeSandbox/Scripts/be.jordythery.intuneonboard.9bWoVD
+        2026-03-04 12:31:05+02:00 Mac installd[3141]: PackageKit: Parent bundle be.jordythery.intuneonboard will be atomically shoved.
+        2026-03-04 12:31:05+02:00 Mac installd[3141]: PackageKit: Writing receipt for be.jordythery.intuneonboard to /var/db/receipts
         """
         let cleaned = LogInspection.removeNoise(text, patterns: LogFile.installerNoise)
         #expect(!cleaned.contains("InstallerSandboxes"))
@@ -593,9 +653,9 @@ private struct FailingRunner: ProcessRunning {
     /// Hides mobileassetd's softwareupdated connection errors.
     @Test func softwareUpdateDaemonChatterIsDropped() {
         let text = """
-        Sep 17 19:15:40 MacBook-Air mobileassetd[111]: SUPreferenceManager: Connection proxy failure with error:Error Domain=NSCocoaErrorDomain Code=4099 "The connection to service named com.apple.softwareupdated was invalidated"
-        Sep 17 19:15:40 MacBook-Air mobileassetd[111]: SUPreferenceManager: Failed to get object of required class: NSNumber for key: AutomaticDownload
-        Sep 17 19:15:41 MacBook-Air installd[512]: Installed "Microsoft Edge" (141.0)
+        Mar 14 18:05:40 test-mac mobileassetd[2718]: SUPreferenceManager: Connection proxy failure with error:Error Domain=NSCocoaErrorDomain Code=4099 "The connection to service named com.apple.softwareupdated was invalidated"
+        Mar 14 18:05:40 test-mac mobileassetd[2718]: SUPreferenceManager: Failed to get object of required class: NSNumber for key: AutomaticDownload
+        Mar 14 18:05:41 test-mac installd[3141]: Installed "Microsoft Edge" (141.0)
         """
         let cleaned = LogInspection.removeNoise(text, patterns: LogFile.installerNoise)
         #expect(!cleaned.contains("SUPreferenceManager"))
@@ -631,8 +691,8 @@ private struct FailingRunner: ProcessRunning {
         }
         defer { try? FileManager.default.removeItem(at: root) }
 
-        let old = first.appending(path: "IntuneMDMDaemon 2026-09-01.log")
-        let new = second.appending(path: "IntuneMDMDaemon 2026-09-17.log")
+        let old = first.appending(path: "IntuneMDMDaemon 2026-02-20.log")
+        let new = second.appending(path: "IntuneMDMDaemon 2026-03-04.log")
         let ignored = second.appending(path: "notes.txt")
         try "old".write(to: old, atomically: true, encoding: .utf8)
         try "new".write(to: new, atomically: true, encoding: .utf8)
@@ -698,61 +758,61 @@ private struct FailingRunner: ProcessRunning {
 
     /// ISO 8601 with milliseconds and Z.
     @Test func parsesOurISO8601Lines() {
-        let lines = LogInspection.lines("2026-09-17T08:53:37.895Z onboardd run starting")
+        let lines = LogInspection.lines("2026-03-04T09:41:37.895Z onboardd run starting")
         #expect(lines.count == 1)
-        #expect(lines[0].time == localClock(of: "2026-09-17T08:53:37.895Z"))
+        #expect(lines[0].time == localClock(of: "2026-03-04T09:41:37.895Z"))
         #expect(lines[0].message == "onboardd run starting")
         #expect(lines[0].level == .normal)
     }
 
     /// UTC times are shown in local time.
     @Test func zoneQualifiedTimesAreShownInThisMacsTime() {
-        let utc = LogInspection.lines("2026-09-17T08:53:37.895Z onboardd run starting")[0].time
-        let offset = LogInspection.lines("2026-09-17T10:53:37.895+02:00 onboardd run starting")[0].time
+        let utc = LogInspection.lines("2026-03-04T09:41:37.895Z onboardd run starting")[0].time
+        let offset = LogInspection.lines("2026-03-04T11:41:37.895+02:00 onboardd run starting")[0].time
         #expect(utc == offset, "the same instant in two notations must render identically")
 
         // Installomator times have no zone and are shown unchanged.
-        let bare = LogInspection.lines("2026-09-17 01:53:39 : REQ : label : Downloading")[0].time
-        #expect(bare == "01:53:39")
+        let bare = LogInspection.lines("2026-03-04 02:41:39 : REQ : label : Downloading")[0].time
+        #expect(bare == "02:41:39")
     }
 
     /// Installomator's `: LEVEL : label :` prefix is removed.
     @Test func stripsInstallomatorScaffolding() {
         let lines = LogInspection.lines(
-            "2026-09-17 01:53:39 : REQ   : microsoftofficebusinesspro : Downloading https://go.microsoft.com/fwlink"
+            "2026-03-04 02:41:39 : REQ   : microsoftofficebusinesspro : Downloading https://go.microsoft.com/fwlink"
         )
-        #expect(lines[0].time == "01:53:39")
+        #expect(lines[0].time == "02:41:39")
         #expect(lines[0].message == "Downloading https://go.microsoft.com/fwlink")
     }
 
     @Test func stripsInstallLogProcessPrefix() {
         let lines = LogInspection.lines(
-            "2026-09-17 14:51:23+02:00 MacBook-Air installd[561]: PackageKit: Registered bundle"
+            "2026-03-04 15:12:45+02:00 test-mac installd[3141]: PackageKit: Registered bundle"
         )
-        #expect(lines[0].time == localClock(of: "2026-09-17T14:51:23+02:00"))
+        #expect(lines[0].time == localClock(of: "2026-03-04T15:12:45+02:00"))
         #expect(lines[0].message == "PackageKit: Registered bundle")
     }
 
     /// Hour-only offsets (`+02`, `-07`) are parsed.
     @Test func hourOnlyZoneOffsetsAreParsed() {
         let lines = LogInspection.lines(
-            "2026-09-18 10:03:22-07 L9P-MacBook-Air installer[1434]: PackageKit: Registered bundle"
+            "2026-03-05 10:27:22-07 test-mac installer[4242]: PackageKit: Registered bundle"
         )
-        #expect(lines[0].time == localClock(of: "2026-09-18T10:03:22-07:00"))
+        #expect(lines[0].time == localClock(of: "2026-03-05T10:27:22-07:00"))
         #expect(lines[0].message == "PackageKit: Registered bundle")
     }
 
     /// Paths containing "Error" do not mark a line as an error.
     @Test func thirdPartyLinesAreOnlyRedWhenTheyReallyFail() {
         let benign = LogInspection.lines("""
-        2026-09-18 10:03:22-07 air installer[1434]: PackageKit: Registered bundle file:///Applications/OneDrive.app/Contents/SharedSupport/Microsoft%20Error%20Reporting.app/ for uid 0
-        2026-09-18 10:03:46-07 air installd[540]: Installed "Microsoft Edge" ()
+        2026-03-05 10:27:22-07 test-mac installer[4242]: PackageKit: Registered bundle file:///Applications/OneDrive.app/Contents/SharedSupport/Microsoft%20Error%20Reporting.app/ for uid 0
+        2026-03-05 10:27:46-07 test-mac installd[3140]: Installed "Microsoft Edge" ()
         """)
         #expect(benign.allSatisfy { $0.level == .normal }, "\(benign.map(\.level))")
 
         let real = LogInspection.lines("""
-        2026-09-18 10:03:22-07 air installer[1434]: Error Domain=NSPOSIXErrorDomain Code=2 "No such file or directory"
-        2026-09-18 10:03:22-07 air installer[1434]: failed to open package
+        2026-03-05 10:27:22-07 test-mac installer[4242]: Error Domain=NSPOSIXErrorDomain Code=2 "No such file or directory"
+        2026-03-05 10:27:22-07 test-mac installer[4242]: failed to open package
         """)
         #expect(real.allSatisfy { $0.level == .error }, "\(real.map(\.level))")
     }
@@ -760,22 +820,22 @@ private struct FailingRunner: ProcessRunning {
     /// Syslog-style lines are parsed.
     @Test func syslogStyleLinesAreParsed() {
         let lines = LogInspection.lines(
-            "Sep 18 17:22:26 MacBook-Air installd[99]: PackageKit: Writing receipt for our.pkg"
+            "Mar 15 16:40:12 test-mac installd[777]: PackageKit: Writing receipt for our.pkg"
         )
-        #expect(lines[0].time == "17:22:26")
+        #expect(lines[0].time == "16:40:12")
         #expect(lines[0].message == "PackageKit: Writing receipt for our.pkg")
     }
 
     /// Errors with code 0 are not errors.
     @Test func errorObjectsWithCodeZeroAreNotFailures() {
         let lines = LogInspection.lines(
-            #"Sep 18 17:22:26 air proc[99]: Created the folder /System/Volumes/Preboot for com.apple.Boot.plist (error Error Domain=NSPOSIXErrorDomain Code=0 "Undefined error: 0")"#
+            #"Mar 15 16:40:12 test-mac proc[777]: Created the folder /System/Volumes/Preboot for com.apple.Boot.plist (error Error Domain=NSPOSIXErrorDomain Code=0 "Undefined error: 0")"#
         )
         #expect(lines[0].level == .normal)
 
         // A non-zero code is.
         let real = LogInspection.lines(
-            #"Sep 18 17:25:09 air proc[99]: SUScan: Error encountered in scan: Error Domain=NSURLErrorDomain Code=-1009"#
+            #"Mar 15 16:43:05 test-mac proc[777]: SUScan: Error encountered in scan: Error Domain=NSURLErrorDomain Code=-1009"#
         )
         #expect(real[0].level == .error)
     }
@@ -784,29 +844,29 @@ private struct FailingRunner: ProcessRunning {
     @Test func ourOwnPhrasingStillColours() {
         let ours = LogInspection.lines(
             """
-            2026-09-17T08:53:37.895Z item privileges: failed
-            2026-09-17T08:53:38.895Z could not record acknowledgement
-            2026-09-17T08:53:39.895Z warn endpoint unreachable
-            2026-09-17T08:53:40.895Z computer named "L9P-JQC4KM" from template
+            2026-03-04T09:41:37.895Z item privileges: failed
+            2026-03-04T09:41:38.895Z could not record acknowledgement
+            2026-03-04T09:41:39.895Z warn endpoint unreachable
+            2026-03-04T09:41:40.895Z computer named "CONTOSO-123DEF" from template
             """,
             levels: .ourPhrasing
         )
         #expect(ours.map(\.level) == [.error, .error, .warning, .normal])
 
         // In other logs only explicit markers count.
-        let strict = LogInspection.lines("2026-09-17T08:53:38.895Z could not record acknowledgement")
+        let strict = LogInspection.lines("2026-03-04T09:41:38.895Z could not record acknowledgement")
         #expect(strict[0].level == .normal)
     }
 
     /// Installomator's level label takes precedence.
     @Test func explicitLevelsAreLiftedForColour() {
-        let error = LogInspection.lines("2026-09-17 01:53:39 : ERROR : label : could not download")
+        let error = LogInspection.lines("2026-03-04 02:41:39 : ERROR : label : could not download")
         #expect(error[0].level == .error)
 
-        let warn = LogInspection.lines("2026-09-17 01:53:40 : WARN  : label : retrying")
+        let warn = LogInspection.lines("2026-03-04 02:41:40 : WARN  : label : retrying")
         #expect(warn[0].level == .warning)
 
-        let ordinary = LogInspection.lines("2026-09-17 01:53:41 : REQ   : label : Downloading")
+        let ordinary = LogInspection.lines("2026-03-04 02:41:41 : REQ   : label : Downloading")
         #expect(ordinary[0].level == .normal)
     }
 

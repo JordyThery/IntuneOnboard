@@ -31,14 +31,31 @@ enum ProvisioningStrings {
         .module("Setup can't start on this Mac", comment: "Headline when the pre-install checks failed, so nothing was installed.")
     }
 
+    static func unreachable(_ hosts: String) -> LocalizedStringResource {
+        .module("Couldn't reach \(hosts). Check the network connection.", comment: "Shown under the headline when setup cannot start because required addresses could not be reached. The variable is a list of host names, such as login.microsoftonline.com.")
+    }
+
     static var retry: LocalizedStringResource {
         .module("Retry failed items", comment: "Button that runs the failed items again.")
+    }
+    /// The Retry failed items button while a round of attempts runs.
+    static func retrying(attempt: Int, of total: Int) -> LocalizedStringResource {
+        .module(
+            "Retrying… (attempt \(attempt) of \(total))",
+            comment: "Disabled button while failed items are tried again. First the attempt running now, then the number of attempts per round."
+        )
+    }
+    static var retryingWithoutAttempt: LocalizedStringResource {
+        .module("Retrying…", comment: "Disabled button while failed items are tried again, before the attempt number is known.")
     }
     static var done: LocalizedStringResource {
         .module("Done", comment: "Button that closes the provisioning card.")
     }
     static var continueAnyway: LocalizedStringResource {
-        .module("Continue anyway", comment: "Button that dismisses the card despite failures, when the profile allows it.")
+        .module("Continue anyway", comment: "Button that dismisses the card despite failures or a setup that has stopped making progress.")
+    }
+    static var takingLonger: LocalizedStringResource {
+        .module("Setup is taking longer than expected.", comment: "Shown over Setup Assistant when setup has made no progress for a long time, next to Continue anyway.")
     }
 
     static var aboutThisMac: LocalizedStringResource {
@@ -196,6 +213,23 @@ enum ProvisioningStrings {
         case .hashMismatch: .module("Verification failed", comment: "Item status: the downloaded file did not match its expected checksum.")
         case .timedOut: .module("Timed out", comment: "Item status: took longer than allowed and was given up on.")
         case .awaitingUser: .module("Waiting for you", comment: "Item status: the person at the Mac has to do something before this can finish.")
+        }
+    }
+
+    // MARK: Built-in item titles, used when the profile sets none
+
+    static func defaultRowTitle(_ kind: ProvisioningDisplay.Row.Kind) -> LocalizedStringResource {
+        switch kind {
+        case .installomator:
+            .module("App installation", comment: "Title of a provisioning item that installs an app, when the profile sets no title.")
+        case .script:
+            .module("Configuration", comment: "Title of a provisioning item that runs a configuration script, when the profile sets no title.")
+        case .wait:
+            .module("Getting ready", comment: "Title of a provisioning item that pauses for a moment, when the profile sets no title.")
+        case .awaitPath:
+            .module("Checking your Mac", comment: "Title of a provisioning item that waits until something is present on the Mac, when the profile sets no title.")
+        case .unknown(let position):
+            .module("Step \(position)", comment: "Title of a provisioning item when its settings can't be read. The number is its position in the list.")
         }
     }
 }

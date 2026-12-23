@@ -127,8 +127,9 @@ configuration invalid:
     build reads it here (misspelled, or from an older schema?)
 ```
 
-Validate the `.plist`, not the `.mobileconfig`: a wrapped profile reports
-`0 provisioning item(s), 0 onboarding item(s)`.
+Validate the `.plist`, not the `.mobileconfig`. A file without items prints
+`warning: nothing is configured`; a whole `.mobileconfig` also says to
+extract its payload first ([Validating](Configuration.md#validating)).
 
 ### Wrap as a profile
 
@@ -210,9 +211,9 @@ See [`Operations.md`](Operations.md) for the full deployment reference.
 | "Configuration invalid" | A misspelled or outdated key; the message gives its path. |
 | Provisioning does not run again | It already completed. Run `sudo "$ONBOARDD" reset --device` to repeat it. |
 | Steps succeed but nothing changes | `dryRun` is still set. |
-| `validate-config` reports 0 items | The `.mobileconfig` was validated instead of the `.plist`. |
+| `validate-config` warns that nothing is configured | The file has no items, or the `.mobileconfig` was validated instead of the `.plist`; the second warning says so. Extract the payload as in [Validating](Configuration.md#validating). |
 | A Dock app was not added | It is not installed; missing apps are skipped. |
-| A failed item did not stop provisioning | It is not `required`. Failed items are retried up to three times, then offered with **Try again** at next login. |
+| A failed item did not stop provisioning | A failure never stops the other items; a failed `required` item only withholds the completion marker. An item is tried up to three times in total, then offered with **Retry failed items** (over Setup Assistant next to **Continue anyway**, or at the next login). |
 
 `onboardd` isn't on the `PATH`; set it once:
 
@@ -228,6 +229,14 @@ sudo cat /var/log/IntuneOnboard/onboard.log
 sudo "$ONBOARDD" reset --device          # provisioning
 sudo "$ONBOARDD" reset --user <name>     # onboarding, that user
 sudo sh Scripts/uninstall.sh             # everything
+```
+
+After `reset --device`, provisioning runs at the next start of the
+background service: the next restart, or when the app asks it for
+something. To start it at once:
+
+```sh
+sudo launchctl kickstart -k system/be.jordythery.intuneonboard.daemon
 ```
 
 `uninstall.sh` isn't installed on the Mac: run it from a copy of the

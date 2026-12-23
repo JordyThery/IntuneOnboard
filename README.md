@@ -93,17 +93,19 @@ notarized build. See [`Docs/TestRunbook.md`](Docs/TestRunbook.md).
 
 ## Status
 
-1.2.0 is the current release. It has run in production; pilot it on a few Macs
+1.4.0 is the current release. It has run in production; pilot it on a few Macs
 before deploying fleet-wide. Changes are listed in
 [`CHANGELOG.md`](CHANGELOG.md).
 
 Known limitations:
 
 - Not yet verified on hardware: expiry of the ten-minute configuration wait,
-  fast user switching while the provisioning window is shown, and
-  onboarding-only profiles.
-- `validate-config` reports `0 provisioning item(s), 0 onboarding item(s)` for a
-  wrapped `.mobileconfig`; validate the bare `.plist` instead.
+  fast user switching while the provisioning window is shown, a restart sent
+  from Intune while the window is over Setup Assistant, and onboarding-only
+  profiles.
+- `validate-config` validates the settings `.plist`, not a whole
+  `.mobileconfig`. Given a `.mobileconfig`, it warns that nothing is
+  configured and that the inner payload has to be extracted first.
 
 Profile scripts run as root. Configuration is read only from managed
 preferences, and the app and daemon verify each other's code signature. The

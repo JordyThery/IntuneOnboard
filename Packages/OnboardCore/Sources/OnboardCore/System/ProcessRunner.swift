@@ -59,14 +59,18 @@ public struct LiveProcessRunner: ProcessRunning {
         let stdoutDrained = attach(stdoutPipe, as: .stdout, to: collector)
         let stderrDrained = attach(stderrPipe, as: .stderr, to: collector)
 
+        // Set before `run()`: a child that exits at once (desktoppr, scutil)
+        // could otherwise finish before a handler exists, and nothing would
+        // ever report its exit.
+        let exited = ExitSignal()
+        process.terminationHandler = { _ in exited.markExited() }
+
         try process.run()
 
         enum RaceOutcome { case exited, timeoutFired }
         let timedOut = await withTaskGroup(of: RaceOutcome.self) { group in
             group.addTask {
-                await withCheckedContinuation { continuation in
-                    process.terminationHandler = { _ in continuation.resume() }
-                }
+                await exited.wait()
                 return .exited
             }
             group.addTask {
@@ -161,6 +165,36 @@ public struct LiveProcessRunner: ProcessRunning {
             frontier = children
         }
         return collected
+    }
+}
+
+/// The child's exit, recorded whether it happens before or after someone
+/// waits for it. Single waiter.
+private final class ExitSignal: @unchecked Sendable {
+    private let lock = NSLock()
+    private var exited = false
+    private var waiter: CheckedContinuation<Void, Never>?
+
+    func markExited() {
+        lock.lock()
+        exited = true
+        let pending = waiter
+        waiter = nil
+        lock.unlock()
+        pending?.resume()
+    }
+
+    func wait() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            lock.lock()
+            if exited {
+                lock.unlock()
+                continuation.resume()
+                return
+            }
+            waiter = continuation
+            lock.unlock()
+        }
     }
 }
 

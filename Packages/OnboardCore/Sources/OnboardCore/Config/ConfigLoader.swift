@@ -47,14 +47,18 @@ public enum ConfigLoader {
         _ root: [String: Any],
         fileChecks: ConfigValidator.FileChecks = .live
     ) throws -> Configuration {
-        let (configuration, parseErrors) = ConfigParser.parse(root)
-        guard let configuration else {
+        let (parsed, parseErrors) = ConfigParser.parse(root)
+        guard var configuration = parsed else {
             throw ConfigLoadError.invalid(errors: parseErrors)
         }
         let validationErrors = ConfigValidator.validate(configuration, fileChecks: fileChecks)
         guard validationErrors.isEmpty else {
             throw ConfigLoadError.invalid(errors: validationErrors)
         }
+        configuration.warnings += ConfigValidator.warnings(for: configuration, fileChecks: fileChecks)
+        // Root-level Payload* keys are exempt from the unknown-key check,
+        // so a whole profile parses as an empty configuration.
+        configuration.isWholeProfile = root["PayloadContent"] != nil
         return configuration
     }
 

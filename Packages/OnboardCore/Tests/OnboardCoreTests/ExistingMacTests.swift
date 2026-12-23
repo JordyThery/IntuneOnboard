@@ -138,3 +138,42 @@ import Testing
         #expect(!UserSessionGate.shouldPresent(deviceCompleted: true, provisioning: .nothing))
     }
 }
+
+@Suite struct UserModeAccountTests {
+    /// The login-time app never runs inside Setup Assistant's own account.
+    @Test func userModeRunsOnlyForRealUsers() {
+        #expect(UserSessionGate.userModeMayRun(accountName: "alex"))
+        #expect(!UserSessionGate.userModeMayRun(accountName: "_mbsetupuser"))
+        #expect(!UserSessionGate.userModeMayRun(accountName: "root"))
+        #expect(!UserSessionGate.userModeMayRun(accountName: "loginwindow"))
+    }
+}
+
+@Suite struct QuitReasonTests {
+    private func code(_ fourCharacters: String) -> UInt32 {
+        fourCharacters.utf8.reduce(0) { $0 << 8 | UInt32($1) }
+    }
+
+    @Test func reasonsFromTheQuitEvent() {
+        #expect(QuitReason(quitReasonCode: nil) == .quit)
+        #expect(QuitReason(quitReasonCode: code("quia")) == .quit, "kAEQuitAll is a plain quit")
+        #expect(QuitReason(quitReasonCode: code("logo")) == .logOut)
+        #expect(QuitReason(quitReasonCode: code("rlgo")) == .logOut)
+        #expect(QuitReason(quitReasonCode: code("rest")) == .restart)
+        #expect(QuitReason(quitReasonCode: code("rrst")) == .restart)
+        #expect(QuitReason(quitReasonCode: code("shut")) == .shutDown)
+        #expect(QuitReason(quitReasonCode: code("rsdn")) == .shutDown)
+    }
+
+    /// allowQuit false blocks only Quit; over Setup Assistant a restart or
+    /// shutdown goes through too.
+    @Test func onlyAPlainQuitIsBlocked() {
+        for reason in [QuitReason.logOut, .restart, .shutDown] {
+            #expect(reason.endsSession(overSetupAssistant: false))
+        }
+        #expect(!QuitReason.quit.endsSession(overSetupAssistant: false))
+        #expect(QuitReason.restart.endsSession(overSetupAssistant: true))
+        #expect(QuitReason.shutDown.endsSession(overSetupAssistant: true))
+        #expect(!QuitReason.quit.endsSession(overSetupAssistant: true))
+    }
+}

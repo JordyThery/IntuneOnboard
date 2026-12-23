@@ -97,4 +97,48 @@ public enum ConfigValidator {
             errors.append(ConfigError(path: path, kind: .scriptPathInsecure(scriptPath, reason: "group/world-writable")))
         }
     }
+
+    /// Problems that do not reject the profile. A script whose folder is
+    /// not root-only is refused when it would run (`ScriptAction`), but the
+    /// profile still loads: a profile that worked before this check keeps
+    /// provisioning its other items.
+    public static func warnings(for configuration: Configuration, fileChecks: FileChecks = .live) -> [String] {
+        (configuration.provisioning?.items ?? []).enumerated().compactMap { index, item in
+            guard case .script(let spec) = item.kind, case .path(let scriptPath) = spec.source,
+                  fileChecks.attributesOfItem(scriptPath) != nil,
+                  let folder = insecureFolder(above: scriptPath, fileChecks: fileChecks)
+            else { return nil }
+            return "provisioning.items[\(index)].path \(scriptPath): \(folder) — the script will not run"
+        }
+    }
+
+    /// Every folder above a root-run script must also be owned by root and
+    /// not writable by group or others; otherwise the file could be
+    /// swapped for another by renaming. Symbolic links in the folder path
+    /// are resolved first, so the real folders are checked. Returns the
+    /// reason for the first folder that fails, or nil.
+    public static func insecureFolder(above path: String, fileChecks: FileChecks = .live) -> String? {
+        let parent = (path as NSString).deletingLastPathComponent
+        var folder = realFolderPath(parent) ?? parent
+        while !folder.isEmpty {
+            guard let attributes = fileChecks.attributesOfItem(folder) else {
+                return "folder \(folder) does not exist"
+            }
+            if attributes.ownerUID != 0 {
+                return "folder \(folder) is not owned by root"
+            }
+            if attributes.permissions & 0o022 != 0 {
+                return "folder \(folder) is group/world-writable"
+            }
+            if folder == "/" { break }
+            folder = (folder as NSString).deletingLastPathComponent
+        }
+        return nil
+    }
+
+    private static func realFolderPath(_ path: String) -> String? {
+        guard let resolved = realpath(path, nil) else { return nil }
+        defer { free(resolved) }
+        return String(cString: resolved)
+    }
 }

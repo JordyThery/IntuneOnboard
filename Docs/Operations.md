@@ -52,7 +52,7 @@ not installed
 | `not applicable (requireADE)` | `requireADE` is set and the Mac was not enrolled through ADE; nothing runs. |
 | `skipped (existing Mac)` | `existingMacs` marked the Mac complete without running either stage. |
 | `not installed` | The package is not installed. |
-| `onboarding: not started` | Common right after enrollment; Intune reports the value from its last script run. |
+| `onboarding: not started (<user>)` | Common right after enrollment; Intune reports the value from its last script run. |
 
 On a Mac:
 
@@ -67,7 +67,8 @@ sudo "$ONBOARDD" status --json   # per-item detail
 Press **⌘L** in the app for the log panel. It has tabs for Intune Onboard,
 Installomator, the macOS installer and Intune, and **Export…** copies them, with
 recent MDM log entries, to `/Users/Shared`. During Setup Assistant it is the
-only way to view logs.
+only way to view logs. There the export does not open Finder; the panel shows
+the folder's name instead, and links in the help message are not opened.
 
 Script output is logged line by line, prefixed with the item id:
 
@@ -75,6 +76,17 @@ Script output is logged line by line, prefixed with the item id:
 item rosetta: starting (attempt 1)
 [rosetta] status: Rosetta 2 already installed
 item rosetta: success
+```
+
+`onboard.log` is written by the background service only. The app's own lines,
+such as the guide's `onboarding …` lines, "daemon not answering" and window
+events, are in the unified log. From an administrator account (a demoted user
+can't read these entries):
+
+```sh
+log show --last 1d --info \
+    --predicate 'subsystem == "be.jordythery.intuneonboard" AND category == "app"' \
+    | grep onboarding
 ```
 
 ## Running again
@@ -86,10 +98,11 @@ sudo "$ONBOARDD" reset --user <name>     # onboarding, that user
 
 Steps already in their desired state complete without being repeated.
 
-Until a fix ships, `reset --device` skips provisioning instead of running it
-again when `existingMacs.skip` is on and Setup Assistant finished more than
-`existingMacs.setupOlderThanHours` ago. The Mac is marked complete, and
-`status` reports `provisioning: skipped (existing Mac)`.
+`reset --device` always makes provisioning run again, also on a Mac that
+`existingMacs` skipped or would skip. It leaves a `device.json` that records
+the reset (`resetAt`) and has no completion marker. Until the next run starts,
+`status` reports `provisioning: not started`, and `status --json` shows
+`deviceResetAt`.
 
 On a Mac that is already set up, a provisioning re-run (`reset --device`, then
 `sudo launchctl kickstart -k system/be.jordythery.intuneonboard.daemon`) runs

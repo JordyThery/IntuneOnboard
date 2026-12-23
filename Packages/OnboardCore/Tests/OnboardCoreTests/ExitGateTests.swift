@@ -71,4 +71,22 @@ import Testing
 
         #expect(await settled == 0)
     }
+
+    /// An onboarding root operation (wallpaper download, demotion) holds
+    /// the exit for as long as it runs and leaves the exit code alone.
+    @Test func rootOperationHoldsTheExitWithoutChangingTheCode() async {
+        let gate = makeGate()
+        await gate.record(exitCode: 0)
+        let started = ContinuousClock.now
+        async let operation: Bool = gate.whileWorking {
+            try? await Task.sleep(for: .milliseconds(200))
+            return true
+        }
+        // Started while the operation runs, as main.swift does after run().
+        try? await Task.sleep(for: .milliseconds(5))
+        let code = await gate.settledExitCode()
+        #expect(await operation)
+        #expect(code == 0, "the operation must not replace the run's exit code")
+        #expect(ContinuousClock.now - started >= .milliseconds(200), "exit must wait for the operation")
+    }
 }
