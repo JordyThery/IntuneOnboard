@@ -10,7 +10,7 @@
   one too, and an `open` step is named after its app or website, for example
   "Open Company Portal". The configuration documentation lists them.
 - `organization.supportURL` is shown as plain text under the support text
-  when provisioning fails.
+  when a provisioning item fails.
 
 ### Fixed
 
