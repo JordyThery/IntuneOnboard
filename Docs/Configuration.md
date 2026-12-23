@@ -380,6 +380,14 @@ Root and system accounts are never demoted.
 A demoted account loses Remote Login (SSH) when Remote Login is limited to
 administrators.
 
+A demotion runs once per user. When it has demoted the user, or the guide
+finds that the user is already a standard user, the step is done for that
+user: it stays done after a relaunch and never starts by itself again, also
+when the user becomes an administrator later. With Privileges, for example,
+a user who is demoted by the guide can still get temporary administrator
+rights while the guide is open. A failed demotion is tried again. To run the
+step again, use `onboardd reset --user <name>`.
+
 ## Number ranges
 
 Numbers are kept within these limits. A value outside them is set to the

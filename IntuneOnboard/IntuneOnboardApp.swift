@@ -96,12 +96,12 @@ struct RootView: View {
             let outstanding = LiveOnboarding.hasOutstandingWork(configuration: configuration)
             isIneligible = news == .ineligible
             OnboardLog.app.notice(
-                "provisioning news: \(String(describing: news), privacy: .public); onboarding outstanding: \(outstanding, privacy: .public)"
+                "provisioning news: \(String(describing: news), privacy: .public)\(news == .notStarted ? " (no progress.json)" : "", privacy: .public); onboarding outstanding: \(outstanding, privacy: .public)"
             )
             _showsProvisioningFirst = State(
                 initialValue: news == .ineligible
                     || news == .unseenFailure
-                    || (news == .inProgress && !outstanding)
+                    || ((news == .inProgress || news == .notStarted) && !outstanding)
             )
             // Window behaviour applies only when onboarding is shown.
             if let onboarding = configuration?.onboarding, viewModel != nil {

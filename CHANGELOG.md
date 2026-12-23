@@ -145,12 +145,13 @@
   waits for and the time left, for example "Waiting for Microsoft Edge…
   4:30". Only the step that is running shows a spinner. **Don't Wait**, or
   Continue, ends the wait and sets up the Dock with the apps that are
-  installed; Continue then moves on. Before, the window offered nothing to
-  do until the wait was over. Reported by
+  installed; Continue on the Dock's card then moves on. Before, the window
+  offered nothing to do until the wait was over. Reported by
   [@peterwreiber](https://github.com/peterwreiber).
 - While a step runs, another step that the user opens says which step it is
   waiting for, and an automatic demotion opened meanwhile starts once that
-  step has finished. Reported by
+  step has finished. While the Dock waits, that step also offers **Don't
+  Wait**, and Continue there ends the wait without leaving the step. Reported by
   [@peterwreiber](https://github.com/peterwreiber).
 - When setup cannot start because a required address cannot be reached, the
   window names it, for example "Couldn't reach login.microsoftonline.com.
@@ -160,15 +161,30 @@
   running item's `timeout` plus two minutes, the window says that setup is
   taking longer than expected and offers **Continue anyway**.
 - `onboard.log` records when the window over Setup Assistant actually
-  closes, logs "daemon not answering" once per launch instead of at every
-  retry, and marks the completion line of a dry run "(dry run, not saved)".
-  An `open` step that has opened its app is logged as waiting for the user,
-  and is stored as done once its `validatePath` exists. Reported by
-  [@peterwreiber](https://github.com/peterwreiber).
+  closes. In the unified log, "daemon not answering" appears once per launch
+  instead of at every retry, and the completion line of a dry run is marked
+  "(dry run, not saved)". An `open` step that has opened its app is logged as
+  waiting for the user, and is stored as done once its `validatePath` exists.
+  Reported by [@peterwreiber](https://github.com/peterwreiber).
 - The documentation notes that a demoted account loses Remote Login (SSH)
   when Remote Login is limited to administrators, and that an automatic
   `demoteUser` step also starts when the user arrives there with Continue. Reported by
   [@peterwreiber](https://github.com/peterwreiber).
+- A `demoteUser` step runs once per user. Once it has demoted the user, or
+  found a standard user, it stays done, also after a relaunch, and no longer
+  demotes a user who later gets administrator rights, for example with
+  Privileges. A failed demotion is still tried again; `reset --user` runs
+  the step again. Before, an open guide demoted the user again each time
+  they became an administrator. Reported by
+  [@peterwreiber](https://github.com/peterwreiber).
+- The guide's lines (`onboarding …`, "daemon not answering", the dry-run
+  completion line) are in the unified log, not in `onboard.log`. The
+  documentation now gives the `log show` command that finds them; it needs
+  an administrator account. Opening a step and pressing **Export…** are
+  now logged, with the export folder's name.
+- `reset --device` prints the command that starts provisioning at once. At
+  login without `progress.json`, the app logs "not started" instead of
+  "inProgress". Reported by [@peterwreiber](https://github.com/peterwreiber).
 
 ## 1.3.0 — 2026-12-08
 

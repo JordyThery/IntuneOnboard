@@ -78,7 +78,17 @@ log show --last boot --info \
     > ~/Desktop/onboard/unified.log
 ```
 
-Session and window events are only in the unified log.
+Session and window events are only in the unified log, and so are the
+guide's own lines: the `onboarding …` lines, "daemon not answering" and the
+dry-run completion line. `onboard.log` is written by the background service
+only. To find the guide's lines (run this from an administrator account; a
+demoted user can't read these entries):
+
+```sh
+log show --last 1d --info \
+    --predicate 'subsystem == "be.jordythery.intuneonboard" AND category == "app"' \
+    | grep onboarding
+```
 
 ## Re-running
 

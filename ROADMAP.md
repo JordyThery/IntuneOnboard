@@ -51,6 +51,10 @@ Later:
   the expired configuration wait over Setup Assistant.
 - **Signing as a separate step:** `build-pkg.sh` signs and notarizes when the
   variables are set; make that an explicit, separate step.
+- **A log file for the app:** the guide's lines (`onboarding …`, "daemon not
+  answering", the dry-run completion line) are only in the unified log,
+  which a demoted user can't read with `log show`. Let the app write its own
+  log file and include it in Export.
 
 Maybe later:
 

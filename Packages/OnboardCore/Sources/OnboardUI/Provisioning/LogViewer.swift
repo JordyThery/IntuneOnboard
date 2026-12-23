@@ -165,8 +165,10 @@ public struct LogViewer: View {
     /// Copies the log files, then captures the MDM unified log, which can
     /// take a few seconds.
     private func export() async {
+        OnboardLog.app.notice("log export: Export… pressed")
         do {
             let folder = try LogInspection.export()
+            OnboardLog.app.notice("log export: exported \(folder.lastPathComponent, privacy: .public) to \(folder.deletingLastPathComponent().path, privacy: .public)")
             exported = folder
             exportFailed = false
             if revealsExportInFinder {

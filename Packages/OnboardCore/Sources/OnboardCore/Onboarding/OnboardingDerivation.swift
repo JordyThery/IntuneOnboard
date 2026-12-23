@@ -207,8 +207,24 @@ public enum OnboardingDerivation {
         case .demoteUser(let exclude):
             let user = probes.currentUserName()
             if exclude.contains(user) { return .completed }
-            // Group membership decides, whatever the record says.
+            // A demotion runs once per user: once it has demoted the user,
+            // or found a standard account, it stays done until
+            // `reset --user`, even if the user becomes an administrator
+            // again later (for example with Privileges).
+            if record.map(isFinishedDemotion) == true { return .completed }
+            // Otherwise group membership decides; a failed demotion is
+            // tried again while the user is an administrator.
             return await probes.isMemberOfAdminGroup(user) ? .suggested : .completed
+        }
+    }
+
+    /// A demotion that demoted the user (success) or found a standard
+    /// account (not needed). The status is checked as well: "skipped" is
+    /// also the outcome of other records, and only these two count.
+    public static func isFinishedDemotion(_ record: ItemRecord) -> Bool {
+        switch (record.outcome, record.status) {
+        case (.success, .done), (.skipped, .notNeeded): true
+        default: false
         }
     }
 

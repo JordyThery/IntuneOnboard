@@ -390,9 +390,9 @@ import Testing
         }
     }
 
-    /// No snapshot yet counts as in progress.
-    @Test func nothingPublishedYetIsInProgress() {
-        #expect(ProvisioningNews(snapshot: nil, dismissedRunAt: nil) == .inProgress)
+    /// No snapshot yet is "not started", not progress (test4).
+    @Test func nothingPublishedYetIsNotStarted() {
+        #expect(ProvisioningNews(snapshot: nil, dismissedRunAt: nil) == .notStarted)
     }
 
     @Test func aCleanRunSaysNothing() {

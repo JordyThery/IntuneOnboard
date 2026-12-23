@@ -230,6 +230,14 @@ sudo "$ONBOARDD" reset --user <name>     # onboarding, that user
 sudo sh Scripts/uninstall.sh             # everything
 ```
 
+After `reset --device`, provisioning runs at the next start of the
+background service: the next restart, or when the app asks it for
+something. To start it at once:
+
+```sh
+sudo launchctl kickstart -k system/be.jordythery.intuneonboard.daemon
+```
+
 `uninstall.sh` isn't installed on the Mac: run it from a copy of the
 repository, or of the release's source.
 

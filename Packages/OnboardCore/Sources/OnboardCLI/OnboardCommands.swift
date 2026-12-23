@@ -203,7 +203,7 @@ struct Reset: ParsableCommand {
             // mark the Mac complete instead of provisioning it again.
             try store.resetDevice()
             Self.recordInLog(Self.deviceResetLine)
-            print("device state reset — provisioning runs again at the next daemon start")
+            print(Self.deviceResetMessage)
         }
         for user in users {
             guard let file = Self.userStateFile(for: user) else {
@@ -224,6 +224,16 @@ struct Reset: ParsableCommand {
     }
 
     static let deviceResetLine = "device state reset by onboardd reset --device"
+
+    /// The daemon is not kept running: after its run it quits, and launchd
+    /// starts it again only at boot or when the app asks it for something.
+    static let startCommand = "sudo launchctl kickstart -k system/\(ServiceIdentity.daemonLabel)"
+
+    static let deviceResetMessage = """
+    device state reset — provisioning runs again at the next daemon start
+    (the next boot, or when the app asks the daemon for something). To start it now:
+      \(startCommand)
+    """
 
     static func userResetLine(for user: String) -> String {
         "user state for \(user) reset by onboardd reset --user"

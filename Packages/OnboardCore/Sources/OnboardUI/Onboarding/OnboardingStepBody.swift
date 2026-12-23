@@ -30,9 +30,20 @@ struct OnboardingStepBody: View {
                 // Another step is running; one action at a time. Says so,
                 // instead of controls that silently do nothing.
                 if let running = model.workingStep {
-                    Text(OnboardingStrings.waitingForStep(StepPresentation(item: running.item).title))
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                    HStack(spacing: 10) {
+                        Text(OnboardingStrings.waitingForStep(StepPresentation(item: running.item).title))
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                        // While the Dock waits for apps, the wait can be
+                        // ended from here, so this step stays open and
+                        // starts by itself afterwards if it does.
+                        if model.waiting != nil {
+                            Button(OnboardingStrings.dontWait) {
+                                model.stopWaiting()
+                            }
+                            .buttonStyle(.link)
+                        }
+                    }
                 }
                 interaction
                     .disabled(model.isWorking)

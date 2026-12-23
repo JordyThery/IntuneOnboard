@@ -29,7 +29,7 @@ the user reverts makes the step incomplete again.
 | `dock` | It has been applied or skipped. |
 | `defaultApps` | Every target is set to one of its candidates, or the user kept the current handler. |
 | `open` | `manual`: the user opened it. `validatePath`: the path exists. |
-| `demoteUser` | The user is not in the admin group, or is excluded. |
+| `demoteUser` | It has demoted the user, the user was already a standard user, or is excluded. Without such a result, the user is not in the admin group. |
 
 A step that is already complete without having run is recorded as skipped.
 The user's completion marker is written once the user has gone through every
@@ -56,9 +56,11 @@ applied with desktoppr.
 
 **`dock`.** Waits up to `waitForItemsTimeout` for listed apps to be installed,
 showing the apps it waits for and the time left. **Don't Wait**, or Continue,
-ends the wait: the Dock is set up with the apps that are installed, and
-Continue then moves on. While a step runs, the other steps say which step
-they are waiting for.
+ends the wait: the Dock is set up with the apps that are installed. Continue
+on the Dock's card then moves on. While a step runs, the other steps say
+which step they are waiting for; while the Dock waits, they offer **Don't
+Wait** too. Don't Wait or Continue there ends the wait and keeps that step
+open, and an automatic demotion then starts once the Dock is set up.
 `replace` removes all items first. Each item is added with dockutil; items not
 on the Mac, or already in the Dock, are skipped. The Dock restarts once, at
 the end. The step fails if any add fails, but all items are attempted.
@@ -80,6 +82,10 @@ button. After a failure it shows **Try again**, and it runs by itself again
 at the next launch. If the background service does not answer, the app asks
 it again: an account that is no longer an administrator counts as demoted.
 Whenever the account is no longer an administrator, the step counts as done,
-also after a failure. In
+also after a failure. A demotion runs once: once it has demoted the user, or
+the guide has found a standard user (stored as not needed as soon as it is
+measured, before the step opens), it stays done for that user, also after a
+relaunch and when the user becomes an administrator again, for example with
+Privileges. Only `reset --user` makes it run again. In
 `interactive` mode the user starts it with a button. A demoted account loses
 Remote Login (SSH) when Remote Login is limited to administrators.

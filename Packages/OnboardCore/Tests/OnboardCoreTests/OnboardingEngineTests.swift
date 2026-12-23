@@ -116,13 +116,16 @@ private final class FakeActions: OnboardingActing, @unchecked Sendable {
                 "a step with nothing installed is auto-skipped, not stuck")
     }
 
-    @Test func demotionIsJudgedByMembershipNotByRecords() async {
+    /// Since 1.4.0-test5 a demotion runs once: a success record keeps the
+    /// step done when the user is an administrator again. Without one,
+    /// membership decides.
+    @Test func demotionIsJudgedByMembershipUnlessItAlreadyRan() async {
         let item = OnboardingItem(id: "demote", kind: .demoteUser(exclude: ["ladmin"]))
         system.setAdmin("jordy", true)
 
-        // Admin membership outweighs a success record.
-        let staleSuccess = ItemRecord(outcome: .success, status: .done)
-        #expect(await OnboardingDerivation.status(of: item, record: staleSuccess, probes: system.probes) == .suggested)
+        let earlierSuccess = ItemRecord(outcome: .success, status: .done)
+        #expect(await OnboardingDerivation.status(of: item, record: earlierSuccess, probes: system.probes) == .completed)
+        #expect(await OnboardingDerivation.status(of: item, record: nil, probes: system.probes) == .suggested)
 
         system.setAdmin("jordy", false)
         #expect(await OnboardingDerivation.status(of: item, record: nil, probes: system.probes) == .completed)
