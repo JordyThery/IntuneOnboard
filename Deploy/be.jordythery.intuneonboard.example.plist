@@ -191,16 +191,26 @@
 		       validatePath  Must exist after success, or the item fails. -->
 		<key>items</key>
 		<array>
-			<!-- ── installomator (timeout 1800) ──
-			       label    Required.
-			       options  Added after defaultOptions. -->
+			<!-- Rosetta 2 has no Installomator label, so a script installs it.
+			     Nothing to do on an Intel Mac. -->
 			<dict>
 				<key>id</key>
 				<string>rosetta</string>
 				<key>kind</key>
-				<string>installomator</string>
-				<key>label</key>
-				<string>rosetta2</string>
+				<string>script</string>
+				<key>script</key>
+				<string>#!/bin/zsh
+if [[ "$(/usr/bin/uname -m)" != "arm64" ]]; then
+    echo "status: Not needed on an Intel Mac"
+    exit 0
+fi
+if /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; then
+    echo "status: Rosetta 2 already installed"
+    exit 0
+fi
+echo "status: Installing Rosetta 2"
+/usr/sbin/softwareupdate --install-rosetta --agree-to-license
+</string>
 				<key>title</key>
 				<string>Rosetta 2</string>
 				<key>subtitle</key>
@@ -213,6 +223,9 @@
 				<integer>900</integer>
 			</dict>
 
+			<!-- ── installomator (timeout 1800) ──
+			       label    Required. Must be a label in the bundled Installomator.
+			       options  Added after defaultOptions. -->
 			<dict>
 				<key>id</key>
 				<string>m365</string>

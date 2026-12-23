@@ -31,8 +31,9 @@ currently have to follow the run with `status --json` and the logs.
   - the run is in progress and no onboarding steps remain.
 
   Otherwise it shows onboarding.
-- **`reset --device`** deletes `/Library/Application Support/IntuneOnboard/`,
-  including `progress.json`, then writes a `device.json` that records the
+- **`reset --device`** deletes `state/` and `progress.json` in
+  `/Library/Application Support/IntuneOnboard/` (downloaded wallpapers stay),
+  then writes a `device.json` that records the
   reset (`resetAt`) and has no completion marker.
 - **The daemon exits** once the run settles. An XPC connection starts it again
   (MachServices), and it then runs again unless the device marker is present.
