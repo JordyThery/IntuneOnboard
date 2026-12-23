@@ -131,7 +131,48 @@ import Testing
         #expect(parsed?["PayloadScope"] as? String == "System")
     }
 
+    /// Every Installomator label in `Deploy/` exists in the bundled
+    /// Installomator. `validate-config` checks only a label's shape, and an
+    /// unknown label fails the item on the Mac.
+    @Test func everyDeployLabelExistsInTheBundledInstallomator() throws {
+        let known = try installomatorLabels()
+        #expect(known.count >= 500, "the label extraction stopped working; it found only \(known.count)")
+        #expect(!known.contains("rosetta2"), "Installomator now has a rosetta2 label; this test's sample is stale")
+
+        for path in [
+            "Deploy/be.jordythery.intuneonboard.plist",
+            "Deploy/be.jordythery.intuneonboard.example.plist",
+        ] {
+            let configuration = try ConfigLoader.parseAndValidate(try settings(at: path), fileChecks: permissiveChecks)
+            let labels = (configuration.provisioning?.items ?? []).compactMap { item -> String? in
+                if case .installomator(let label, _) = item.kind { return label }
+                return nil
+            }
+            #expect(!labels.isEmpty, "\(path) has no Installomator items to check")
+            for label in labels {
+                #expect(known.contains(label), "\(path): `\(label)` is not a label in Vendor/Installomator/Installomator.sh")
+            }
+        }
+    }
+
     // MARK: - Helpers
+
+    /// Labels of Installomator's main `case`: lines at column 0 such as
+    /// `microsoftedge)` or `microsoftedge|\`.
+    private func installomatorLabels() throws -> Set<String> {
+        let script = try String(
+            contentsOf: repoRoot.appending(path: "Vendor/Installomator/Installomator.sh"),
+            encoding: .utf8
+        )
+        let labelLine = /^([A-Za-z0-9_.\-]+(?:\|[A-Za-z0-9_.\-]+)*)(?:\|\\|\))$/
+        var labels: Set<String> = []
+        for line in script.split(separator: "\n", omittingEmptySubsequences: false) {
+            if let match = String(line).wholeMatch(of: labelLine) {
+                labels.formUnion(match.output.1.split(separator: "|").map(String.init))
+            }
+        }
+        return labels
+    }
 
     /// `PlistDecoder`'s accessors, read from its source.
     private func decoderAccessors() throws -> [String] {

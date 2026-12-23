@@ -202,6 +202,26 @@ import Testing
         #expect(try store.loadSetupAssistantSession() == nil)
     }
 
+    /// `reset --device` removes the state and progress but keeps the
+    /// downloaded wallpapers, which users' desktop pictures may point at.
+    @Test func resetDeviceKeepsDownloadedWallpapers() throws {
+        let store = makeStore()
+        defer { try? store.reset() }
+        try store.saveDeviceState(DeviceState(completedAt: .now))
+        try Data("{}".utf8).write(to: store.progressFileURL)
+        let wallpaper = store.rootDirectory.appending(path: "wallpaper/0123abcd-desk.jpg")
+        try FileManager.default.createDirectory(at: wallpaper.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("jpeg".utf8).write(to: wallpaper)
+
+        try store.resetDevice(at: Date(timeIntervalSince1970: 1_790_000_000))
+
+        #expect(FileManager.default.fileExists(atPath: wallpaper.path))
+        #expect(!FileManager.default.fileExists(atPath: store.progressFileURL.path))
+        let state = try #require(try store.loadDeviceState())
+        #expect(state.resetAt == Date(timeIntervalSince1970: 1_790_000_000))
+        #expect(state.completedAt == nil)
+    }
+
     /// Once the wait for a configuration has run out over Setup Assistant,
     /// a daemon started by the window's next poll reports that at once
     /// instead of waiting ten more minutes. At login it waits again.

@@ -105,14 +105,13 @@ reported rather than ignored.
 
 ### Validate
 
-`validate-config` only reads root-owned files:
+`validate-config` only reads root-owned files. Copy the file to root's own
+folder, not to `/tmp`, where another account could have placed a link first:
 
 ```sh
-sudo cp my-settings.plist /tmp/check.plist
-sudo chown root:wheel /tmp/check.plist
-sudo chmod 644 /tmp/check.plist
+sudo install -o root -g wheel -m 644 my-settings.plist /var/root/check.plist
 sudo "/Applications/Utilities/Intune Onboard.app/Contents/MacOS/onboardd" \
-    validate-config --path /tmp/check.plist
+    validate-config --path /var/root/check.plist
 ```
 
 Expected output:

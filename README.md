@@ -70,7 +70,7 @@ open -a "Intune Onboard.app" --args --demo onboarding
 Intune Onboard contacts only:
 
 - the download hosts of the apps your Installomator labels install (the
-  example's `rosetta2` label uses Apple's software update service);
+  example's Rosetta 2 script uses Apple's software update service);
 - the `logo`, icon, wallpaper and `onboarding.background` URLs in your
   profile (the starter profile loads two icons from `upload.wikimedia.org`);
 - the hosts in `network.requiredURLs` and `network.warnURLs`;

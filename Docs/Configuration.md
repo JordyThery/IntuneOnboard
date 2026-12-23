@@ -440,9 +440,12 @@ world-writable:
 
 ```sh
 ONBOARDD="/Applications/Utilities/Intune Onboard.app/Contents/MacOS/onboardd"
-sudo install -o root -g wheel -m 644 my-settings.plist /tmp/check.plist
-sudo "$ONBOARDD" validate-config --path /tmp/check.plist
+sudo install -o root -g wheel -m 644 my-settings.plist /var/root/check.plist
+sudo "$ONBOARDD" validate-config --path /var/root/check.plist
 ```
+
+Use root's own folder, `/var/root`, rather than `/tmp`: in `/tmp`, another
+account on the Mac could have placed a link at that name first.
 
 Validate the settings `.plist`, not a whole `.mobileconfig`. To check a
 `.mobileconfig`, extract its `be.jordythery.intuneonboard` payload first

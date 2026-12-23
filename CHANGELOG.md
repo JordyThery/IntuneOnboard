@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `reset --device` no longer deletes downloaded wallpapers, so a user's
+  desktop picture stays in place until onboarding runs again.
+- The example profile's Rosetta 2 item now installs Rosetta 2 with a script.
+  Its Installomator label did not exist, so the item always failed.
+- The validation steps in the documentation copy the file to `/var/root`
+  instead of `/tmp`.
+
 ## 1.4.0 — 2026-12-23
 
 ### Added
