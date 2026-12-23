@@ -14,6 +14,10 @@ Planned for the next release:
   the daemon at first login or when the guide closes. Today a user who
   closes the guide early stays an administrator until the next login; the
   workaround is to put the demotion step first.
+- **An invalid settings profile is shown as invalid:** when the profile is
+  there but invalid, the window says so and points to `onboard.log` and
+  `onboardd validate-config`, instead of "Waiting for the configuration
+  profile…". A corrected profile is still picked up by itself.
 - **Small things from hardware testing:**
   - A finished onboarding step can be run again, and `status` keeps only the
     last run; record each run, or ask before running a finished step again.
