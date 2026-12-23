@@ -9,16 +9,17 @@
 | `/Library/LaunchAgents/be.jordythery.intuneonboard.agent.plist` | Agent; runs onboarding at login |
 | `/Library/Application Support/IntuneOnboard/` | Device state and downloaded wallpapers |
 | `~/Library/Application Support/IntuneOnboard/state/user.json` | Onboarding state per user |
-| `/var/log/IntuneOnboard/` | `onboard.log`, `onboard-installomator.log` |
+| `/var/log/IntuneOnboard/` | `onboard.log`, `onboard-installomator.log` and their rotated archives (`.1`, `.2`, …); `onboardd.stdout.log`, `onboardd.stderr.log` |
 
 ## Deploying in Intune
 
 Assign everything to the same **device** group, in this order.
 
-1. **Settings profile** (required). `be.jordythery.intuneonboard.mobileconfig`
-   as Devices → Configuration → macOS → Templates → **Custom**. The Preference
-   file template rejects it (`-2016341103`), and user-assigned profiles are not
-   read.
+1. **Settings profile** (required). Your settings profile, for example the
+   [starter profile](../Deploy/README.md) after editing, as Devices →
+   Configuration → macOS → Templates → **Custom**, with **Deployment channel**
+   set to **Device channel**. The Preference file template rejects it
+   (`-2016341103`), and user-assigned profiles are not read.
 2. **Package** (required). `IntuneOnboard-<version>.pkg` as a line-of-business
    app, assignment **required**. Intune redeploys when the build number
    changes.
@@ -26,8 +27,8 @@ Assign everything to the same **device** group, in this order.
    `managed-login-items.mobileconfig` as a Custom profile. Without it, macOS
    shows "Background Items Added" and lets the user disable the agent.
 4. **Custom attribute** (recommended). `custom-attribute-onboard-status.sh`
-   under Devices → Scripts and remediations → macOS custom attributes. Type
-   **String**; do **not** run as the signed-in user.
+   under Devices → By platform → macOS → Organize devices → Custom attributes
+   for macOS → Add. Type **String**; do **not** run as the signed-in user.
 
 If the package arrives before the profile, the app waits ten minutes for it,
 then retries at the next login.
@@ -70,7 +71,9 @@ recent MDM log entries, to `/Users/Shared`. During Setup Assistant it is the
 only way to view logs. There the export does not open Finder; the panel shows
 the folder's name instead, and links in the help message are not opened.
 
-Script output is logged line by line, prefixed with the item id:
+Script output is logged line by line in `onboard.log`, prefixed with the
+item id. Every user on the Mac can read it, so scripts must not print
+secrets:
 
 ```
 item rosetta: starting (attempt 1)

@@ -15,12 +15,15 @@ and are performed by the daemon over XPC:
 | desktoppr, dockutil, utiluti, opening apps and URLs | App |
 
 The app sends only an item id (and a source index); the daemon looks up the
-URL, hash, exclusion list and console user itself.
+URL, hash and exclusion list itself. It takes the user from the XPC
+connection: the user whose guide asked.
 
 ## Status
 
-Each step's status is evaluated from the system at every launch, so a change
-the user reverts makes the step incomplete again.
+At every launch, `wallpaper`, `defaultApps` and `open` with `validatePath`
+are measured on the Mac again, so a change the user reverts makes the step
+incomplete again. `message`, `dock` and a `manual` `open` step stay done once
+done. `demoteUser` runs once per user ([details](Configuration.md#demoteuser)).
 
 | Step | Complete when |
 |---|---|
@@ -54,14 +57,17 @@ is downloaded by the daemon, verified against `sha256` if set, and stored
 root-owned with mode 0644; a failed download fails the step. The file is then
 applied with desktoppr.
 
-**`dock`.** Waits up to `waitForItemsTimeout` for listed apps to be installed,
-showing the apps it waits for and the time left. **Don't Wait**, or Continue,
-ends the wait: the Dock is set up with the apps that are installed. Continue
-on the Dock's card then moves on. While a step runs, the other unfinished
-steps say which step they are waiting for; while the Dock waits, they offer
-**Don't Wait** too. A step that is already done shows neither. Don't Wait or
-Continue there ends the wait and keeps that step open, and an automatic
-demotion then starts once the Dock is set up.
+**`dock`.** Waits up to `waitForItemsTimeout` for listed apps to be installed.
+It shows the apps it waits for and the time left. **Don't Wait**, or
+Continue, ends the wait, and the Dock is set up with the apps that are
+installed. On the Dock's card, Continue also moves on to the next step.
+
+While a step runs, the other unfinished steps say which step they wait for.
+While the Dock waits, they also offer **Don't Wait**. Pressing Don't Wait or
+Continue on one of them ends the Dock's wait, and the user stays on that
+step. An automatic demotion opened this way starts once the Dock is set up.
+A step that is already done shows neither.
+
 `replace` removes all items first. Each item is added with dockutil; items not
 on the Mac, or already in the Dock, are skipped. The Dock restarts once, at
 the end. The step fails if any add fails, but all items are attempted.
@@ -76,16 +82,10 @@ launched app is shown above the backdrop.
 
 **`demoteUser`.** Run by the daemon. Excluded accounts and accounts that are
 not admins are skipped; otherwise the user is removed with
-`dseditgroup -o edit -d <user> -t user admin`. Place this step last. In
-`automatic` mode it runs when the step opens, also when the user arrives
-there with Continue: no further click is needed. Use `interactive` mode for a
-button. After a failure it shows **Try again**, and it runs by itself again
-at the next launch. If the background service does not answer, the app asks
-it again: an account that is no longer an administrator counts as demoted.
-Whenever the account is no longer an administrator, the step counts as done,
-also after a failure. A demotion runs once: once it has demoted the user, or
-the guide has found a standard user (stored as not needed as soon as it is
-measured, before the step opens), it stays done for that user, also after a
-relaunch and when the user becomes an administrator again, for example with
-Privileges. Only `reset --user` makes it run again. A demoted account loses
-Remote Login (SSH) when Remote Login is limited to administrators.
+`dseditgroup -o edit -d <user> -t user admin`. Place this step last. It starts
+as set by `mode`. After a failure it shows **Try again**, and it runs by
+itself again at the next launch. If the background service does not answer,
+the app checks again: an account that is no longer an administrator counts as
+demoted. A standard user is stored as not needed as soon as the guide
+measures it, before the step opens. When the step stays done:
+[`demoteUser`](Configuration.md#demoteuser).

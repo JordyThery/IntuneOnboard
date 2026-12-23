@@ -6,8 +6,10 @@ Mac. Only the last step changes anything.
 ## 1. Run the demo
 
 Download `IntuneOnboard-<version>.pkg` from the
-[latest release](https://github.com/JordyThery/IntuneOnboard/releases/latest),
-install it, then:
+[latest release](https://github.com/JordyThery/IntuneOnboard/releases/latest)
+and install it. Without a settings profile, the app then opens a window that
+waits ten minutes for one. Quit it with **⌘Q**; the demo doesn't need it.
+Then run:
 
 ```sh
 open -a "Intune Onboard.app" --args --demo provisioning
@@ -97,8 +99,8 @@ Save as `my-settings.plist`:
 </plist>
 ```
 
-Replace the organization values. `organization.name` is the only required
-key. Unknown keys cause the whole profile to be rejected, so misspellings are
+Replace the organization values. Inside `organization`, `name` is required;
+each item needs an `id` and a `kind`. Unknown keys cause the whole profile to be rejected, so misspellings are
 reported rather than ignored.
 
 ### Validate
@@ -123,8 +125,7 @@ Errors name the exact key:
 
 ```
 configuration invalid:
-  - config.onboarding.items[1].dockStrategie: unknown key — nothing in this
-    build reads it here (misspelled, or from an older schema?)
+  - config.onboarding.items[1].dockStrategie: unknown key — nothing in this build reads it here (misspelled, or from an older schema?)
 ```
 
 Validate the `.plist`, not the `.mobileconfig`. A file without items prints
@@ -163,8 +164,9 @@ Edit the `.plist` and re-wrap; do not edit the `.mobileconfig` directly.
 ### Upload
 
 Devices → Configuration → Create → New policy → macOS → Templates →
-**Custom**. Upload `my-profile.mobileconfig` and assign it to a **device**
-group.
+**Custom**. Set **Deployment channel** to **Device channel**; it can't be
+changed after saving. Upload `my-profile.mobileconfig` and assign it to a
+**device** group.
 
 - The Preference file template rejects wrapped profiles (`-2016341103`).
 - User-assigned profiles are not read.
@@ -185,9 +187,9 @@ erase.
    device group.
 3. Upload `managed-login-items.mobileconfig` as a Custom profile on the same
    group, so users cannot disable the background items.
-4. Optional: add `custom-attribute-onboard-status.sh` under Devices → Scripts
-   and remediations → macOS custom attributes (String, not run as signed-in
-   user).
+4. Optional: add `custom-attribute-onboard-status.sh` under Devices → By
+   platform → macOS → Organize devices → Custom attributes for macOS → Add
+   (String, not run as signed-in user).
 
 Deploy the settings profile before the package. Without it, the app waits ten
 minutes for configuration and then retries at the next login.
@@ -203,18 +205,6 @@ See [`Operations.md`](Operations.md) for the full deployment reference.
 
 ## Troubleshooting
 
-| Symptom | Cause |
-|---|---|
-| No window at all | `requireADE` is on and the Mac was not enrolled through ADE. `onboardd status` reports `not applicable (requireADE)`. |
-| "Waiting for the configuration profile…" | The profile has not arrived, or is assigned to a user group. |
-| Upload error `-2016341103` | The Preference file template was used; use Custom. |
-| "Configuration invalid" | A misspelled or outdated key; the message gives its path. |
-| Provisioning does not run again | It already completed. Run `sudo "$ONBOARDD" reset --device` to repeat it. |
-| Steps succeed but nothing changes | `dryRun` is still set. |
-| `validate-config` warns that nothing is configured | The file has no items, or the `.mobileconfig` was validated instead of the `.plist`; the second warning says so. Extract the payload as in [Validating](Configuration.md#validating). |
-| A Dock app was not added | It is not installed; missing apps are skipped. |
-| A failed item did not stop provisioning | A failure never stops the other items; a failed `required` item only withholds the completion marker. An item is tried up to three times in total, then offered with **Retry failed items** (over Setup Assistant next to **Continue anyway**, or at the next login). |
-
 `onboardd` isn't on the `PATH`; set it once:
 
 ```sh
@@ -222,6 +212,17 @@ ONBOARDD="/Applications/Utilities/Intune Onboard.app/Contents/MacOS/onboardd"
 sudo "$ONBOARDD" status
 sudo cat /var/log/IntuneOnboard/onboard.log
 ```
+
+| Symptom | Cause |
+|---|---|
+| No window at all | `requireADE` is on and the Mac was not enrolled through ADE. `onboardd status` reports `not applicable (requireADE)`. |
+| "Waiting for the configuration profile…" | The profile has not arrived, is assigned to a user group, or is invalid (for example a misspelled key). For an invalid profile, `onboard.log` gives only the number of errors; `validate-config` names each key. |
+| Upload error `-2016341103` | The Preference file template was used; use Custom. |
+| Provisioning does not run again | It already completed. Run `sudo "$ONBOARDD" reset --device` to repeat it. |
+| Steps succeed but nothing changes | `dryRun` is still set. |
+| `validate-config` warns that nothing is configured | The file has no items, or the `.mobileconfig` was validated instead of the `.plist`; the second warning says so. Extract the payload as in [Validating](Configuration.md#validating). |
+| A Dock app was not added | It is not installed; missing apps are skipped. |
+| A failed item did not stop provisioning | A failure never stops the other items; a failed `required` item only withholds the completion marker. An item is tried up to three times in total, then offered with **Retry failed items** (over Setup Assistant next to **Continue anyway**, or at the next login). |
 
 ## Starting over
 

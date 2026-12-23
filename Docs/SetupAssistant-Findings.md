@@ -52,8 +52,12 @@ Technical notes on showing the provisioning window during Setup Assistant.
 
 ## Logs
 
-- Installomator writes progress to `/var/log/Installomator.log`, not to its
-  standard output after the start banner; the log panel reads that file.
+- Installomator writes each line to both its standard output and
+  `/var/log/Installomator.log`. The daemon copies the standard output to
+  `onboard-installomator.log`, and the log panel reads
+  `/var/log/Installomator.log`. With the default `LOGGING=REQ`, both get only
+  a few lines, such as the start, the result and the exit code; set
+  `LOGGING=INFO` in an item's `options` for more.
 - MDM activity (`mdmclient`, `profiles`) is only in the unified log. The log
   panel export includes the last hour of it as `mdm-unified-log.txt`.
 - Intune's Sidecar service delivers shell scripts and custom attributes.
