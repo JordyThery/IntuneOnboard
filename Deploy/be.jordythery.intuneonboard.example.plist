@@ -164,8 +164,9 @@
 		<key>showDeviceInfo</key>
 		<true/>
 
-		<!-- Default false. Lets Setup Assistant continue after a required item
-		     fails. -->
+		<!-- Default false. If true, the window over Setup Assistant closes by
+		     itself after a run with failed items. Without it, the window offers
+		     Retry failed items and Continue anyway. -->
 		<key>allowContinueOnError</key>
 		<false/>
 
@@ -178,7 +179,7 @@
 		-->
 
 
-		<!-- Required. Run in order. Keys for every item:
+		<!-- Default []. Run in order. Keys for every item:
 		       id            Required. [A-Za-z0-9._-]{1,64}, unique. Keep it stable.
 		       kind          Required.
 		       title         localized.
@@ -397,9 +398,10 @@ exit 0
 		<key>blur</key>
 		<false/>
 
-		<!-- Required. Item keys as above, plus:
-		       mode         "automatic" or "interactive". defaultApps and open
-		                    are always interactive.
+		<!-- Default []. Item keys as above, except validatePath: only for open
+		     with completion validatePath, and required there. Plus:
+		       mode         "automatic" (default) or "interactive". Only
+		                    demoteUser uses it.
 		       buttonTitle  localized. -->
 		<key>items</key>
 		<array>

@@ -28,7 +28,9 @@ omitted.
 ## Requirements
 
 - macOS 15 or later, on Apple silicon or Intel.
-- Automated Device Enrollment for the provisioning stage.
+- Automated Device Enrollment for the provisioning window over Setup
+  Assistant. Without it, provisioning runs in the background without a
+  window; with `requireADE` set, neither stage runs.
 - Settings delivered as a device-assigned **Custom** configuration profile.
 
 ## Installation
@@ -48,14 +50,15 @@ files and where state and logs are kept.
 | [`Docs/Configuration.md`](Docs/Configuration.md) | Every profile key |
 | [`Docs/Operations.md`](Docs/Operations.md) | What to deploy, status reporting, troubleshooting |
 | [`Docs/Onboarding-Behavior.md`](Docs/Onboarding-Behavior.md) | How each onboarding step is evaluated and applied |
-| [`Docs/SetupAssistant-Findings.md`](Docs/SetupAssistant-Findings.md) | How the provisioning window behaves over Setup Assistant |
+| [`Docs/SetupAssistant-Findings.md`](Docs/SetupAssistant-Findings.md) | Implementation notes: how the provisioning window works over Setup Assistant |
 | [`Docs/TestRunbook.md`](Docs/TestRunbook.md) | Building, signing and testing a release on hardware |
 | [`Deploy/`](Deploy/) | Example profiles, background-items profile, Intune custom attribute |
 | [`ROADMAP.md`](ROADMAP.md) | What's planned next |
 
 ## Trying it
 
-Both stages run without a profile or daemon, against an in-memory Mac:
+Both stages run without a profile or daemon, against an in-memory Mac. The
+provisioning demo loads its icons from `upload.wikimedia.org`:
 
 ```sh
 open -a "Intune Onboard.app" --args --demo provisioning
@@ -68,7 +71,8 @@ Intune Onboard contacts only:
 
 - the download hosts of the apps your Installomator labels install (the
   example's `rosetta2` label uses Apple's software update service);
-- the `logo`, icon and wallpaper URLs in your profile;
+- the `logo`, icon, wallpaper and `onboarding.background` URLs in your
+  profile (the starter profile loads two icons from `upload.wikimedia.org`);
 - the hosts in `network.requiredURLs` and `network.warnURLs`;
 - whatever your own script items download.
 

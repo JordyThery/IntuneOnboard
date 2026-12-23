@@ -1,6 +1,6 @@
 # Showing provisioning in a signed-in user's session
 
-Status: proposal, December 2026. No code has changed.
+Status: proposal, December 2026. Not built. "Current behavior" describes 1.4.0.
 
 ## Problem
 
@@ -9,7 +9,7 @@ Examples: `reset --device` and a kickstart, or a package that arrives after
 Setup Assistant. Administrators expect the provisioning window, but they
 currently have to follow the run with `status --json` and the logs.
 
-## Current behaviour
+## Current behavior
 
 - **Daemon.** `SessionMonitor` polls the console user every 2 s. It launches the
   app only when the console user is `_mbsetupuser` and `isRunActive()` is true.
@@ -23,7 +23,7 @@ currently have to follow the run with `status --json` and the logs.
   window shows when:
   - onboarding is outstanding, or
   - the device isn't complete and `ProvisioningNews` isn't `.nothing`. A
-    missing `progress.json` counts as `.inProgress`.
+    missing `progress.json` is `.notStarted`, shown like `.inProgress`.
 - **User mode.** The app already shows provisioning progress over XPC
   (`OnboardServiceClient`) as a normal window, not kiosk. It shows provisioning
   instead of onboarding when either of these holds:
@@ -32,11 +32,12 @@ currently have to follow the run with `status --json` and the logs.
 
   Otherwise it shows onboarding.
 - **`reset --device`** deletes `/Library/Application Support/IntuneOnboard/`,
-  including `device.json` and `progress.json`.
+  including `progress.json`, then writes a `device.json` that records the
+  reset (`resetAt`) and has no completion marker.
 - **The daemon exits** once the run settles. An XPC connection starts it again
   (MachServices), and it then runs again unless the device marker is present.
 
-Options A and B below reuse the user-mode window. Neither adds kiosk behaviour:
+Options A and B below reuse the user-mode window. Neither adds kiosk behavior:
 no blocking windows, no window level, and Quit stays as it is today (removed
 only under `onboarding.allowQuit: false`).
 
@@ -51,7 +52,7 @@ An administrator-initiated, one-shot launch.
 | Relaunch | None. The command launches once and exits. Closing the window ends it for this run. |
 | Kiosk | None. |
 | Onboarding outstanding | The app shows onboarding, as it does at login. Decision needed: either accept that, or add `--show-provisioning` so the provisioning card shows first and **Done** moves on to onboarding (the existing `showsProvisioningFirst` path). Recommended: accept it. The command is a testing aid, and the onboarding card is what the user would see at login anyway. |
-| `existingMacs` | `reset --device` removes `device.json`, so `ExistingMac.applies` is true again on a Mac older than `setupOlderThanHours`. The daemon then marks it skipped instead of provisioning, and the app exits silently. `ExistingMac.recordUserSkipped()` also marks onboarding done for a user without `user.json`. This already happens with today's `reset --device`. `--show` should warn before launching: "existingMacs applies; the run will be skipped". |
+| `existingMacs` | No effect: `reset --device` leaves a `device.json` (`resetAt`), so `ExistingMac.applies` is false and a reset Mac always provisions again. |
 | `requireADE` | The app's `EnrollmentCheck` exits before any window appears. `--show` prints that the Mac is out of scope and doesn't launch. |
 | Fast user switching | Only the console user at the time of the command gets the window. Other sessions get nothing. A user who switches in later sees the window at their next login, following the normal rules. |
 | End of a successful run | "Your Mac is ready" with **Done**. There's no auto-close: `exitIfFinished` is kiosk-only. Without onboarding configured, **Done** records the acknowledgement (`acknowledgeForThisUser`), so the next login shows nothing. |
@@ -82,7 +83,7 @@ Design only; nothing is built.
 
 | Topic | Behaviour |
 |---|---|
-| The key | `provisioning.runAt`, a string: `setupAssistant` (default, today's behaviour) or `afterLogin`. `validate-config` rejects other values. |
+| The key | `provisioning.runAt`, a string: `setupAssistant` (default, today's behavior) or `afterLogin`. `validate-config` rejects other values. |
 | `setupAssistant` | Unchanged: the run starts as soon as the profile arrives, and the window is shown over Setup Assistant. |
 | `afterLogin` | The daemon waits until the console user is a real user (not `_mbsetupuser` or `loginwindow`), then starts preflight and the items. Setup Assistant shows nothing and is never held. The agent's user-mode window shows the progress, as it already does for a run in progress when no onboarding steps remain. |
 | Onboarding | Under `afterLogin`, provisioning would normally run while onboarding is on screen. Decision needed: hold onboarding until provisioning finishes (the `showsProvisioningFirst` path, showing provisioning first), or run both side by side. Recommended: provisioning first, so installed apps exist before the Dock and default-app steps run. |
@@ -119,7 +120,6 @@ happens under `afterLogin`.
   - `--show` without `--device` throws a `ValidationError`.
   - With no console user, it prints and doesn't launch. Use an injected
     launcher.
-  - With `existingMacs` applying, it warns.
 - **Configuration:** `showInUserSession` decodes, defaults to `false`, and a
   non-bool value is a validation error.
 
@@ -143,8 +143,8 @@ either option.
    `setupOlderThanHours`, or has no `existingMacs` in the profile. Install the
    profile, then the package, while the user is signed in. Expected:
    postinstall bootstraps the agent, the app starts in user mode, sees no
-   `progress.json` (`.inProgress`), and shows the progress window. Check
-   `onboard.log` and the unified log for `provisioning news: inProgress`.
+   `progress.json` (`.notStarted`), and shows the progress window. Check
+   the unified log for `provisioning news: notStarted (no progress.json)`.
 2. **Same, with onboarding outstanding** for that user. Expected: onboarding
    shows, not provisioning.
 3. **Same, with `existingMacs` applying.** Expected: no window, and `status`

@@ -1,7 +1,8 @@
 #!/bin/zsh
 # Intune custom attribute: Intune Onboard status for this Mac.
 #
-# Devices → Scripts and remediations → macOS custom attributes.
+# Devices → By platform → macOS → Organize devices → Custom attributes for
+# macOS → Add.
 #   Attribute type: String
 #   Run script as signed-in user: No
 #

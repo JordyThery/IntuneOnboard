@@ -7,6 +7,8 @@ ignored because the configuration can run scripts as root.
 
 Validate a file with `onboardd validate-config --path <plist>` (see
 [Validating](#validating)). An unknown key makes the profile invalid.
+`onboardd` isn't on the `PATH`; commands on this page use `$ONBOARDD`, set as
+in [Validating](#validating).
 
 Examples on this page are fragments of the settings dictionary.
 `Deploy/be.jordythery.intuneonboard.example.plist` is a complete profile with
@@ -18,7 +20,7 @@ every key.
 |---|---|
 | localized string | A string, or a dictionary of language code → string. Resolved as exact tag → shorter tag (`nl-BE` → `nl`) → another region of the same language, if the script matches or either has none (`sv` → `sv-SE`, but `zh-Hant` never gets `zh-Hans`) → `en` → first key. Tags are case-insensitive and `sv_SE` equals `sv-SE`. |
 | icon | `symbol:<SF Symbol>`, `name:<asset>`, an absolute path to an image or `.app`, `bundleid:<id>`, or an `https` URL. Unresolvable icons show a placeholder. |
-| URL | `https` only. |
+| URL | `https` only. Exception: `open` `target` and `launchOnCompletion` accept any URL scheme, such as `x-apple.systempreferences:`. |
 
 ```xml
 <key>title</key>
@@ -51,7 +53,7 @@ Italian, following the Mac's language. Include an `en` entry in every localized 
 | `dryRun` | bool | `false` | Renders both stages without changing the Mac or writing completion markers. A **DRY RUN** badge is shown. |
 | `requireADE` | bool | `false` | If the Mac was not enrolled through ADE, neither stage runs and nothing is shown (exit 12). |
 | `existingMacs` | dict | — | Skip Macs set up before the rollout. [Below](#existingmacs). |
-| `organization` | dict | — | [Below](#organization). |
+| `organization` | dict | — | `name` is required inside it. [Below](#organization). |
 | `network` | dict | — | [Below](#network). |
 | `installomator` | dict | — | [Below](#installomator). |
 | `provisioning` | dict | — | [Below](#provisioning). |
@@ -63,7 +65,8 @@ Italian, following the Mac's language. Include an `en` entry in every localized 
 For rolling out to a fleet that is already in use. A Mac whose Setup
 Assistant finished at least `setupOlderThanHours` before the daemon's first
 run is marked complete: neither provisioning nor onboarding runs, and nothing
-is shown to any user on it. New Macs get the full flow.
+is shown to any user on it. New Macs get the full flow. The rule is ignored
+while `dryRun` is set.
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
@@ -73,10 +76,9 @@ is shown to any user on it. New Macs get the full flow.
 The decision is taken once, before the first run, and stored in
 `device.json` (`skippedAsExisting`), so a new Mac never turns into an
 existing one later. Turning the rule off afterwards does not undo it. To run
-a skipped Mac anyway, run `sudo "$ONBOARDD" reset --device --user <name>`
-(`$ONBOARDD` is the daemon's path; see Validating). A reset Mac always runs
-provisioning again, with `skip` on or off, and is never classified as
-existing afterwards.
+a skipped Mac anyway, run `sudo "$ONBOARDD" reset --device --user <name>`.
+A reset Mac always runs provisioning again, with `skip` on or off, and is
+never classified as existing afterwards.
 
 Deploy the profile before or together with the package. Without it, an
 existing Mac that installs the package waits for the profile like any other
@@ -156,30 +158,36 @@ appended.
 | `showDeviceInfo` | bool | `true` | Shows device details in the window. |
 | `allowContinueOnError` | bool | `false` | See [Failures](#failures). |
 | `deviceNameTemplate` | string | — | See [Device name](#device-name). |
-| `items` | array | required | [Provisioning items](#provisioning-items). |
+| `items` | array | `[]` | [Provisioning items](#provisioning-items). |
 
 ### Failures
 
 - Items run in order; a failure does not stop the remaining items.
 - A failed **required** item withholds the completion marker.
 - A failed item is tried at most three times in total: the first attempt and
-  two automatic retries. After that it is retried only when a user presses
-  **Retry failed items**, which starts a new round of three. Preflight
-  failures follow the same limit; failures less than 30 seconds apart count
-  as one, so a network that is still coming up does not use up the attempts.
-  After a preflight failure, **Retry failed items** runs preflight and the
+  two automatic retries.
+- After that, it is retried only when a user presses **Retry failed items**.
+  This starts a new round of three.
+- Preflight has the same limit. Preflight failures less than 30 seconds apart
+  count as one, so a network that is still coming up does not use up the
+  attempts.
+- After a preflight failure, **Retry failed items** runs preflight and the
   device name again before the items. If that preflight fails, the result is
   shown at once and nothing is retried automatically; press the button again
-  to try again. It is not offered when `requireADE` excludes the Mac. While
-  a round runs, the button is disabled and shows which attempt is running.
+  to try again.
+- **Retry failed items** is not offered when `requireADE` excludes the Mac.
+  While a round runs, the button is disabled and shows which attempt is
+  running.
 - When preflight cannot reach a `requiredURLs` address, the window names the
   address's host, over Setup Assistant and at login.
 - During Setup Assistant the window shows the failure (with `supportText`
   when an item failed), and never keeps Setup Assistant from going on:
-  - With `allowContinueOnError` it closes after five seconds.
-  - Without it, once the automatic retries are used up, it shows **Retry
-    failed items** and **Continue anyway**. **Continue anyway** closes the
-    window so Setup Assistant can create the user account. The completion
+  - With `allowContinueOnError`, it closes after five seconds when items
+    failed. A preflight failure is not covered by the key.
+  - Otherwise, and always after a preflight failure, it shows **Retry failed
+    items** and **Continue anyway** once the automatic retries are used up.
+    **Continue anyway** closes the window so Setup Assistant can create the
+    user account. The completion
     marker stays withheld, and `onboard.log` records the failed item ids.
   - With `dryRun` it always closes five seconds after the run, whatever the
     result. A dry run whose preflight failed is not retried until a user
@@ -229,7 +237,7 @@ unchanged.
 | `windowPosition` | string | `center` | `center` or `focus`. `focus` covers every screen behind the window. |
 | `background` | icon | current wallpaper | Backdrop for `focus`. |
 | `blur` | bool | `false` | Blurs the `focus` backdrop. |
-| `items` | array | required | [Onboarding items](#onboarding-items). |
+| `items` | array | `[]` | [Onboarding items](#onboarding-items). |
 
 With `focus`, the backdrop is lifted while an `open` step is in progress and
 removed when all steps are done. Preview with
@@ -246,10 +254,11 @@ removed when all steps are done. Preview with
 | `required` | bool | `true` | A failure withholds the completion marker. Onboarding: the step cannot be skipped. |
 | `enabled` | bool | `true` | Disabled items are skipped. |
 | `timeout` | int | per kind | Seconds, 1–86400. Used by provisioning items; accepted on onboarding items but has no effect there. |
-| `validatePath` | string | — | Must exist after the item succeeds, or it fails. |
+| `validatePath` | string | — | Provisioning: must exist after the item succeeds, or the item fails. Onboarding: used only by `open` with `completion: validatePath`, and required there. |
 
-Onboarding items also accept `mode` (`automatic` or `interactive`) and
-`buttonTitle` (localized). `defaultApps` and `open` are always interactive.
+Onboarding items also accept `mode` and `buttonTitle` (localized). `mode` is
+`automatic` (default) or `interactive`, and only `demoteUser` uses it: see
+[`demoteUser`](#demoteuser). Other kinds accept it without effect.
 
 Without a `title`, `subtitle` or `icon`, an item shows the kind's built-in
 one, in the user's language. The `id` is never shown.
@@ -293,7 +302,7 @@ Timeout 1800.
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
-| `script` or `path` | string | one required | `path` must be a regular file owned by root and not writable by group or others. Every folder above it must be too; otherwise the item fails when it would run, and the profile still loads with a warning. |
+| `script` or `path` | string | one required | `path` must exist, be owned by root and not be writable by group or others; otherwise the profile is invalid. It must be a regular file, and every folder above it must be owned by root and not writable by group or others; otherwise only this item fails when it would run, and the profile loads with a warning for the folder. |
 | `interpreter` | string | `/bin/zsh` | `/bin/zsh` or `/bin/bash`. |
 | `arguments` | [string] | `[]` | |
 | `successExitCodes` | [int] | `[0]` | |
@@ -301,6 +310,9 @@ Timeout 1800.
 
 Scripts run as root with a minimal environment, from a copy in a root-only
 temporary directory; `$0` is that copy's path.
+
+Script output goes to `onboard.log`, which every user on the Mac can read.
+Don't print secrets.
 
 ### `wait`
 
@@ -330,7 +342,7 @@ Informational. Completes when viewed.
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
-| `source` | path or URL, or an array | required | URLs are downloaded to `/Library/Application Support/IntuneOnboard/wallpaper/`. The file name keeps only letters, digits, `.`, `_` and `-` from the URL. |
+| `source` | path or URL, or an array | required | URLs are downloaded to `/Library/Application Support/IntuneOnboard/wallpaper/`. The file name is an 8-character hash of the URL, `-`, and the URL's file name, in which characters other than letters, digits, `.`, `_` and `-` become `_`. |
 | `sha256` | string | — | Verified after download. Only with a single source. |
 | `allowKeepExisting` | bool | `false` | Offers keeping the current wallpaper. |
 
@@ -364,7 +376,7 @@ skipped.
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `target` | string | required | App path, `bundleid:` or URL. |
-| `completion` | string | `manual` | `manual` (the user confirms) or `validatePath`. |
+| `completion` | string | `manual` | `manual` (the user confirms) or `validatePath` (done once the item's `validatePath` exists; `validatePath` is then required). |
 
 ### `demoteUser`
 
@@ -375,9 +387,11 @@ Root and system accounts are never demoted.
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `exclude` | [string] | `[]` | Accounts never demoted. |
+| `mode` | string | `automatic` | `automatic` runs when the step opens, also when the user arrives with Continue. `interactive` shows a button. |
 
 A demoted account loses Remote Login (SSH) when Remote Login is limited to
-administrators.
+administrators. How the step runs: [Onboarding
+behavior](Onboarding-Behavior.md#actions).
 
 A demotion runs once per user. When it has demoted the user, or the guide
 finds that the user is already a standard user, the step is done for that
@@ -402,11 +416,14 @@ a profile error.
 | `logging.maxFileSizeMB` | 1–1024 |
 | `logging.keepArchives` | 0–100 |
 | `timeout` (items) | 1–86400 |
-| `wait` `seconds` | 1–3600 (0 is a profile error, as before) |
+| `wait` `seconds` | 1–3600 (0 is a profile error) |
 | `dock` `waitForItemsTimeout` | 0–3600 |
-| `existingMacs.setupOlderThanHours` | 1–8760 (outside it: a profile error, as before) |
+| `existingMacs.setupOlderThanHours` | 1–8760 (outside it: a profile error) |
 
 ## Exit codes
+
+Exit codes of the provisioning run. `validate-config` exits `0` when the file
+loads, also with warnings, and `1` when it doesn't.
 
 | Code | Meaning |
 |---|---|
@@ -437,6 +454,6 @@ plutil -extract PayloadContent.0 xml1 -o my-settings.plist my-profile.mobileconf
 
 A file with no provisioning and no onboarding items loads, but prints
 `warning: nothing is configured`; a whole `.mobileconfig` adds a warning to
-extract the payload. Both exit with `0`, as do other warnings. For
-upload, the file must not start with a BOM or whitespace, and XML comments
-must not contain `--`.
+extract the payload. Both are warnings: the file loads
+([exit codes](#exit-codes)). For upload, the file must not start with a BOM
+or whitespace, and XML comments must not contain `--`.

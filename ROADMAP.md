@@ -9,8 +9,6 @@ Planned for the next release:
 - **`validate-config` reads a `.mobileconfig`:** it unwraps the payload instead
   of warning that the payload has to be extracted, so the file you upload is
   the file you check.
-- **No production profile in the repository root:** a `.gitignore` rule keeps a
-  local settings profile from being committed by accident.
 - **A required `demoteUser` step that does not depend on the guide:** it runs
   even when the user closes the guide before reaching it, for example from
   the daemon at first login or when the guide closes. Today a user who
@@ -20,7 +18,7 @@ Planned for the next release:
   - A finished onboarding step can be run again, and `status` keeps only the
     last run; record each run, or ask before running a finished step again.
   - `status` lists onboarding steps the user skipped, and an unchanged Dock
-    is recognised as not needed, like the wallpaper and default apps.
+    is recognized as not needed, like the wallpaper and default apps.
   - While the daemon waits for the configuration profile it logs that it is
     waiting, instead of nothing after `onboardd run starting`.
   - A preflight failure followed by a successful attempt seconds later (for
@@ -41,21 +39,12 @@ Later:
   (dockutil, desktoppr, utiluti) before extracting them.
 - **No hot-linked logos:** the starter profile and `--demo` load Microsoft
   logos from Wikimedia; use `bundleid:` icons or SF Symbols instead.
-- **Script output in the logs:** the logs are readable by every user on the
-  Mac and contain all script output; say in the documentation that scripts
-  must not print secrets.
 - **Kiosk mode only for Setup Assistant:** `--mode setup-assistant` can be
   started by any user and shows a window that cannot be quit (⌃⌥⌘Q still
   works); start it only for `_mbsetupuser`.
 - **Clean log lines from the app:** item ids that the app reports with
   Continue anyway are written to `onboard.log` as received; strip line
   breaks.
-- **Unit tests for the daemon's own code:** `DaemonCoordinator` has none
-  today. Start with the Retry run claim (two Retry requests at the same
-  moment start one run), then the stop on an unreadable `device.json` and
-  the expired configuration wait over Setup Assistant.
-- **Signing as a separate step:** `build-pkg.sh` signs and notarizes when the
-  variables are set; make that an explicit, separate step.
 - **A log file for the app:** the guide's lines (`onboarding …`, "daemon not
   answering", the dry-run completion line) are only in the unified log,
   which a demoted user can't read with `log show`. Let the app write its own
@@ -77,3 +66,14 @@ Not planned: issue templates; Platform SSO, Touch ID or FileVault steps (Setup
 Assistant already does them); per-item conditions (scope several profiles to
 groups instead); a Rosetta item kind or architecture conditions; running
 Installomator installs in parallel; more languages until someone asks.
+
+Maintenance:
+
+- **No production profile in the repository root:** a `.gitignore` rule keeps a
+  local settings profile from being committed by accident.
+- **Unit tests for the daemon's own code:** `DaemonCoordinator` has none
+  today. Start with the Retry run claim (two Retry requests at the same
+  moment start one run), then the stop on an unreadable `device.json` and
+  the expired configuration wait over Setup Assistant.
+- **Signing as a separate step:** `build-pkg.sh` signs and notarizes when the
+  variables are set; make that an explicit, separate step.
