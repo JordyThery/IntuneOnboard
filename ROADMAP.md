@@ -7,7 +7,8 @@ Planned for the next release:
 - **A profile manifest** for iMazing Profile Editor, so the settings can be
   edited with a form instead of raw XML.
 - **`validate-config` reads a `.mobileconfig`:** it unwraps the payload instead
-  of reporting 0 items, so the file you upload is the file you check.
+  of warning that the payload has to be extracted, so the file you upload is
+  the file you check.
 - **No production profile in the repository root:** a `.gitignore` rule keeps a
   local settings profile from being committed by accident.
 - **A required `demoteUser` step that does not depend on the guide:** it runs
@@ -22,12 +23,16 @@ Planned for the next release:
     is recognised as not needed, like the wallpaper and default apps.
   - While the daemon waits for the configuration profile it logs that it is
     waiting, instead of nothing after `onboardd run starting`.
-  - `reset --device` prints the `launchctl kickstart` command, since the
-    daemon is not running on a finished Mac and a new profile alone does not
-    start it.
   - A preflight failure followed by a successful attempt seconds later (for
     example right after a restart, before the network is up) is not shown to
     the user as a failure.
+
+Not yet checked on a Mac:
+
+- **A restart sent from Intune while the window is over Setup Assistant.** The
+  window gives way to a restart or shutdown; a restart from the Apple menu
+  after login has been checked, a restart from Intune during enrollment has
+  not.
 
 Later:
 

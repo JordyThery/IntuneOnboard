@@ -272,6 +272,30 @@ private func until(_ condition: () -> Bool) async {
         #expect(actions.performed == ["dock", "demote"])
         model.stop()
     }
+
+    /// test5: a finished card doesn't say it waits for the running step
+    /// (no Don't Wait there); an unfinished card still does.
+    @Test func onlyUnfinishedCardsNameTheRunningStep() async {
+        let actions = SlowActions(delay: .milliseconds(300))
+        let admin = AdminFlag()
+        actions.stub("demote", ItemRecord(outcome: .success, status: .done)) { admin.set(false) }
+        let model = await makeModel(items: [
+            OnboardingItem(id: "demote", kind: .demoteUser(exclude: []), required: true),
+            OnboardingItem(id: "dock", kind: .dock(.init(strategies: [.add], items: [])), required: false),
+            OnboardingItem(id: "welcome", kind: .message, required: false),
+        ], actions: actions, admin: admin)
+
+        model.select("demote")
+        await until { !model.isWorking && model.steps.first { $0.id == "demote" }?.status == .completed }
+        #expect(model.start(stepID: "dock", choice: .dock(.add)))
+        model.select("demote")
+        let step = { (id: String) in model.steps.first { $0.id == id }! }
+        #expect(model.stepWaitedOn(by: step("demote")) == nil, "the finished demotion has nothing to wait for")
+        #expect(model.stepWaitedOn(by: step("dock")) == nil, "the running step doesn't wait for itself")
+        #expect(model.stepWaitedOn(by: step("welcome"))?.id == "dock")
+        await until { !model.isWorking }
+        model.stop()
+    }
 }
 
 // MARK: - Issue 3: one state for the card, the count, user.json and the marker

@@ -28,8 +28,9 @@ struct OnboardingStepBody: View {
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 // Another step is running; one action at a time. Says so,
-                // instead of controls that silently do nothing.
-                if let running = model.workingStep {
+                // instead of controls that silently do nothing. A finished
+                // step has nothing to wait for, so it doesn't say it.
+                if let running = model.stepWaitedOn(by: step) {
                     HStack(spacing: 10) {
                         Text(OnboardingStrings.waitingForStep(StepPresentation(item: running.item).title))
                             .font(.callout)

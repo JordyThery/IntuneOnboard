@@ -56,6 +56,9 @@ public enum ConfigLoader {
             throw ConfigLoadError.invalid(errors: validationErrors)
         }
         configuration.warnings += ConfigValidator.warnings(for: configuration, fileChecks: fileChecks)
+        // Root-level Payload* keys are exempt from the unknown-key check,
+        // so a whole profile parses as an empty configuration.
+        configuration.isWholeProfile = root["PayloadContent"] != nil
         return configuration
     }
 

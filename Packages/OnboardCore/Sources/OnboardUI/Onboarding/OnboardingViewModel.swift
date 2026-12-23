@@ -29,6 +29,14 @@ public final class OnboardingViewModel {
         steps.first { $0.id == workingStepID }
     }
 
+    /// The running step that `step`'s card names in its "Waiting for … to
+    /// finish." line, with Don't Wait. Nil for the running step itself and
+    /// for a step that is already done: it has nothing to wait for.
+    public func stepWaitedOn(by step: StepState) -> StepState? {
+        guard step.status != .completed, step.id != workingStepID else { return nil }
+        return workingStep
+    }
+
     /// Branding.
     public let title: String
     public let message: String?

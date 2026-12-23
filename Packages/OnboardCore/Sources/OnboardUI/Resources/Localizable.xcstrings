@@ -643,7 +643,7 @@
         },
         "sv" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "translated",
             "value" : "Kontrollerar den här datorn…"
           }
         }
@@ -2221,7 +2221,7 @@
         },
         "sv" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "translated",
             "value" : "Testkörning – ingenting ändras på den här datorn."
           }
         }
@@ -4093,7 +4093,7 @@
         },
         "sv" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "translated",
             "value" : "Konfigurationen kan inte starta på den här datorn"
           }
         }
@@ -4525,7 +4525,7 @@
         },
         "sv" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "translated",
             "value" : "Apparna för det här steget är inte installerade på den här datorn."
           }
         }

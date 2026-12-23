@@ -52,7 +52,7 @@ not installed
 | `not applicable (requireADE)` | `requireADE` is set and the Mac was not enrolled through ADE; nothing runs. |
 | `skipped (existing Mac)` | `existingMacs` marked the Mac complete without running either stage. |
 | `not installed` | The package is not installed. |
-| `onboarding: not started` | Common right after enrollment; Intune reports the value from its last script run. |
+| `onboarding: not started (<user>)` | Common right after enrollment; Intune reports the value from its last script run. |
 
 On a Mac:
 
@@ -76,6 +76,17 @@ Script output is logged line by line, prefixed with the item id:
 item rosetta: starting (attempt 1)
 [rosetta] status: Rosetta 2 already installed
 item rosetta: success
+```
+
+`onboard.log` is written by the background service only. The app's own lines,
+such as the guide's `onboarding …` lines, "daemon not answering" and window
+events, are in the unified log. From an administrator account (a demoted user
+can't read these entries):
+
+```sh
+log show --last 1d --info \
+    --predicate 'subsystem == "be.jordythery.intuneonboard" AND category == "app"' \
+    | grep onboarding
 ```
 
 ## Running again

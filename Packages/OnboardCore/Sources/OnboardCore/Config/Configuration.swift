@@ -187,6 +187,9 @@ public struct Configuration: Equatable, Sendable {
     /// range). The daemon writes them to onboard.log; validate-config
     /// prints them.
     public internal(set) var warnings: [String] = []
+    /// The file has a top-level `PayloadContent`: a whole `.mobileconfig`
+    /// rather than the settings payload inside it. validate-config says so.
+    public internal(set) var isWholeProfile = false
 
     public init(
         schemaVersion: Int = Configuration.supportedSchemaVersion,

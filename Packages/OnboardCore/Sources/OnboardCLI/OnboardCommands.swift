@@ -34,16 +34,32 @@ struct ValidateConfig: ParsableCommand {
     func run() throws {
         do {
             let configuration = try ConfigLoader.load(overridePath: path)
-            let provisioningCount = configuration.provisioning?.items.count ?? 0
-            let onboardingCount = configuration.onboarding?.items.count ?? 0
-            print("OK — schemaVersion \(configuration.schemaVersion), \(provisioningCount) provisioning item(s), \(onboardingCount) onboarding item(s)")
-            for warning in configuration.warnings {
-                print("warning: \(warning)")
-            }
+            Self.report(for: configuration).forEach { print($0) }
         } catch let error as ConfigLoadError {
             print(error.description)
             throw ArgumentParser.ExitCode(1)
         }
+    }
+}
+
+extension ValidateConfig {
+    static let validatingDocs =
+        "https://github.com/JordyThery/IntuneOnboard/blob/main/Docs/Configuration.md#validating"
+
+    /// The lines printed for a configuration that loaded. Nothing here is an
+    /// error: the exit code stays 0.
+    static func report(for configuration: Configuration) -> [String] {
+        let provisioningCount = configuration.provisioning?.items.count ?? 0
+        let onboardingCount = configuration.onboarding?.items.count ?? 0
+        var lines = ["OK — schemaVersion \(configuration.schemaVersion), \(provisioningCount) provisioning item(s), \(onboardingCount) onboarding item(s)"]
+        lines += configuration.warnings.map { "warning: \($0)" }
+        if provisioningCount == 0, onboardingCount == 0 {
+            lines.append("warning: nothing is configured — the file has no provisioning and no onboarding items")
+        }
+        if configuration.isWholeProfile {
+            lines.append("warning: this looks like a whole .mobileconfig (it has a top-level PayloadContent); extract the inner \(ServiceIdentity.preferencesDomain) payload and validate that — see \(validatingDocs)")
+        }
+        return lines
     }
 }
 
