@@ -325,20 +325,28 @@ actor DaemonCoordinator {
 
     private func waitForConfiguration() async -> Configuration? {
         let deadline = ContinuousClock.now + .seconds(Self.configWaitSeconds)
+        // Polled every five seconds: a problem is logged once, until it changes.
+        var lastProblem: String?
+        func logProblem(_ problem: String) {
+            guard problem != lastProblem else { return }
+            lastProblem = problem
+            log(problem)
+        }
         while ContinuousClock.now < deadline {
             do {
-                return try ConfigLoader.load()
+                return try ConfigLoader.load(fileChecks: .live)
             } catch let error as ConfigLoadError {
                 switch error {
                 case .fileNotFound:
                     break
-                case .invalid(let errors):
-                    log("configuration invalid (\(errors.count) error(s)); still polling for a fixed profile")
+                case .invalid:
+                    // The description lists every error.
+                    logProblem("\(error.description)\nstill polling for a fixed profile")
                 default:
-                    log("configuration unreadable: \(error.description)")
+                    logProblem("configuration unreadable: \(error.description)")
                 }
             } catch {
-                log("configuration load error: \(error.localizedDescription)")
+                logProblem("configuration load error: \(error.localizedDescription)")
             }
             try? await Task.sleep(for: .seconds(5))
         }

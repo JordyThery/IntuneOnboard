@@ -10,6 +10,11 @@
   Its Installomator label did not exist, so the item always failed.
 - The validation steps in the documentation copy the file to `/var/root`
   instead of `/tmp`.
+- Onboarding no longer stays away when a provisioning script given with
+  `path` has been removed since, or is in a folder that only root can read.
+  This affects versions 1.0.1 to 1.4.0.
+- `onboard.log` lists every error in an invalid settings profile, instead of
+  only the number of errors, and logs it once instead of every five seconds.
 
 ## 1.4.0 — 2026-12-23
 

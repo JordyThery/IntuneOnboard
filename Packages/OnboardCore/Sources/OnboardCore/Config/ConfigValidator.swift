@@ -19,6 +19,10 @@ public enum ConfigValidator {
             let permissions = (attributes[.posixPermissions] as? NSNumber)?.intValue ?? 0
             return (owner, permissions)
         }
+
+        /// Accepts every script file without looking at it, for callers that
+        /// do not decide whether scripts may run.
+        public static let skipped = FileChecks { _ in (ownerUID: 0, permissions: 0o755) }
     }
 
     public static func validate(_ configuration: Configuration, fileChecks: FileChecks = .live) -> [ConfigError] {

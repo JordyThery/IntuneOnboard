@@ -82,4 +82,28 @@ import Testing
                 == ["provisioning.items[0].path \(script): folder /Library/Contoso is group/world-writable — the script will not run"])
         #expect(ConfigValidator.warnings(for: configuration, fileChecks: rootOwnedChecks).isEmpty)
     }
+
+    /// A script file that is gone, or that the user cannot see, must not
+    /// take onboarding down with it.
+    @Test func missingScriptFileOnlyFailsALiveLoad() throws {
+        let missing = "/nonexistent/\(UUID().uuidString).sh"
+        let settings: [String: Any] = [
+            "provisioning": ["items": [["id": "s", "kind": "script", "path": missing]]],
+            "onboarding": ["items": [["id": "welcome", "kind": "message"]]],
+        ]
+        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).plist")
+        try PropertyListSerialization.data(fromPropertyList: settings, format: .xml, options: 0).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        let configuration = try ConfigLoader.load(managedPath: file.path)
+        #expect(configuration.onboarding?.items.map(\.id) == ["welcome"])
+
+        // The daemon and validate-config still refuse it, and name the file.
+        do {
+            _ = try ConfigLoader.load(managedPath: file.path, fileChecks: .live)
+            Issue.record("a missing script file passed the live check")
+        } catch let error as ConfigLoadError {
+            #expect(error.description.contains(missing))
+        }
+    }
 }
