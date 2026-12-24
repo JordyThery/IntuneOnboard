@@ -302,7 +302,7 @@ Timeout 1800.
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
-| `script` or `path` | string | one required | `path` must exist, be owned by root and not be writable by group or others; otherwise the profile is invalid. It must be a regular file, and every folder above it must be owned by root and not writable by group or others; otherwise only this item fails when it would run, and the profile loads with a warning for the folder. |
+| `script` or `path` | string | one required | `path` must exist, be owned by root and not be writable by group or others. The daemon checks this before provisioning, and so does `validate-config`; otherwise the profile is invalid for them. The app doesn't check the file at login, so onboarding still runs when the file has been removed since or is in a folder only root can read. It must be a regular file, and every folder above it must be owned by root and not writable by group or others; otherwise only this item fails when it would run, and the profile loads with a warning for the folder. |
 | `interpreter` | string | `/bin/zsh` | `/bin/zsh` or `/bin/bash`. |
 | `arguments` | [string] | `[]` | |
 | `successExitCodes` | [int] | `[0]` | |

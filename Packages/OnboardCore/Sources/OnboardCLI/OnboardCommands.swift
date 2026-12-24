@@ -33,7 +33,7 @@ struct ValidateConfig: ParsableCommand {
 
     func run() throws {
         do {
-            let configuration = try ConfigLoader.load(overridePath: path)
+            let configuration = try ConfigLoader.load(overridePath: path, fileChecks: .live)
             Self.report(for: configuration).forEach { print($0) }
         } catch let error as ConfigLoadError {
             print(error.description)

@@ -8,13 +8,31 @@ public enum ConfigLoader {
 
     /// Loads and validates. `overridePath` (`validate-config --path`) must be
     /// owned by root and not writable by group or others.
-    public static func load(overridePath: String? = nil) throws -> Configuration {
+    ///
+    /// Script files are not checked unless `fileChecks` is `.live`. The app
+    /// runs as the user, who may not be able to see them, and they may be
+    /// gone once provisioning is done; neither may invalidate the rest of the
+    /// settings. `ScriptAction` always checks a file before running it.
+    ///
+    /// Pass `.live` wherever the result decides whether provisioning may
+    /// run: the daemon's `performRun` and `waitForConfiguration` (Retry
+    /// failed items reuses that configuration), and `validate-config`. Leave
+    /// the default where the settings are only read: the app (including the
+    /// `allowQuit` lock), the provisioning window, onboarding root operations
+    /// (including `demoteUser`), `status`, logging settings (also for the
+    /// reset log line). Unlike this function, `parseAndValidate` and
+    /// `ConfigValidator.validate` check the files by default.
+    public static func load(
+        overridePath: String? = nil,
+        managedPath: String = managedPreferencesPath,
+        fileChecks: ConfigValidator.FileChecks = .skipped
+    ) throws -> Configuration {
         let path: String
         if let overridePath {
             try assertSecureOverride(overridePath)
             path = overridePath
         } else {
-            path = managedPreferencesPath
+            path = managedPath
         }
 
         guard FileManager.default.fileExists(atPath: path) else {
@@ -39,10 +57,14 @@ public enum ConfigLoader {
             throw ConfigLoadError.notADictionary(path)
         }
 
-        return try parseAndValidate(root)
+        return try parseAndValidate(root, fileChecks: fileChecks)
     }
 
     /// Parses, then validates the whole tree.
+    ///
+    /// Checks script files on disk by default (`.live`), unlike `load`,
+    /// which skips them unless asked. `load` always passes its own value;
+    /// a caller that only reads the settings must pass `.skipped`.
     public static func parseAndValidate(
         _ root: [String: Any],
         fileChecks: ConfigValidator.FileChecks = .live

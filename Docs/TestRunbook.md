@@ -66,6 +66,42 @@ ls -l "/Library/Managed Preferences/be.jordythery.intuneonboard.plist"
 sudo profiles show -type configuration | grep -i intuneonboard
 ```
 
+### Script files given by path
+
+This checks that a provisioning script given with `path` runs when it is in a
+folder only root can read, and that onboarding still opens when a script has
+removed itself. The files must exist before the daemon reads the settings, so
+run it on a Mac that is already enrolled.
+
+1. Create the two scripts in a folder only root can read:
+
+   ```sh
+   sudo mkdir -p -m 700 /Library/OnboardTest/Scripts
+   printf '#!/bin/zsh\necho "status: root-only script ran"\n' \
+     | sudo tee /Library/OnboardTest/Scripts/root-only.sh >/dev/null
+   printf '#!/bin/zsh\nrm -f /Library/OnboardTest/Scripts/remove-me.sh\necho "status: removed itself"\n' \
+     | sudo tee /Library/OnboardTest/Scripts/remove-me.sh >/dev/null
+   sudo chmod 700 /Library/OnboardTest
+   sudo chmod 755 /Library/OnboardTest/Scripts/*.sh
+   ```
+
+   The script runs from a copy, so `remove-me.sh` names its own path instead
+   of using `$0`.
+2. Add two `script` items to the provisioning items in the settings profile,
+   with `path` set to `/Library/OnboardTest/Scripts/root-only.sh` and
+   `/Library/OnboardTest/Scripts/remove-me.sh`, and keep the onboarding items.
+   Check the profile on the Mac with `validate-config` (see
+   [Configuration](Configuration.md)).
+3. Run provisioning again (see [Re-running](#re-running)). Both items must
+   end as done in `onboard.log`, and `remove-me.sh` must be gone.
+4. Create a new local user and log in as that user. The onboarding guide must
+   open, with every onboarding step.
+
+`validate-config` now reports the settings as invalid, because `remove-me.sh`
+no longer exists. That is expected: the daemon and `validate-config` check the
+files, and the app at login does not. Afterwards, remove the test folder with
+`sudo rm -rf /Library/OnboardTest` and the two items from the profile.
+
 ## Collecting diagnostics
 
 ```sh
