@@ -25,6 +25,9 @@ public enum ConfigValidator {
         public static let skipped = FileChecks { _ in (ownerUID: 0, permissions: 0o755) }
     }
 
+    /// Checks script files on disk by default (`.live`), unlike
+    /// `ConfigLoader.load`, which skips them unless asked. A caller that
+    /// only reads the settings must pass `.skipped`.
     public static func validate(_ configuration: Configuration, fileChecks: FileChecks = .live) -> [ConfigError] {
         var errors: [ConfigError] = []
 
@@ -106,6 +109,9 @@ public enum ConfigValidator {
     /// not root-only is refused when it would run (`ScriptAction`), but the
     /// profile still loads: a profile that worked before this check keeps
     /// provisioning its other items.
+    ///
+    /// Looks at the files on disk by default (`.live`), like `validate`.
+    /// With `.skipped`, there are no folder warnings.
     public static func warnings(for configuration: Configuration, fileChecks: FileChecks = .live) -> [String] {
         (configuration.provisioning?.items ?? []).enumerated().compactMap { index, item in
             guard case .script(let spec) = item.kind, case .path(let scriptPath) = spec.source,

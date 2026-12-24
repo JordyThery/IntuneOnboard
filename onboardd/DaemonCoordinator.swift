@@ -100,6 +100,7 @@ actor DaemonCoordinator {
         // provisioning again could undo a finished Mac, and existingMacs
         // could mark a half-provisioned one complete. Stop instead.
         if store.checkDeviceState() == .unreadable {
+            // Only shown: nothing is provisioned, and Retry is refused.
             configuration = try? ConfigLoader.load()
             deviceStateUnreadable = true
             log("device.json could not be read (kept as \(store.corruptDeviceStateURL.lastPathComponent)) — not provisioning. Restore the file, or run 'onboardd reset --device' to provision this Mac again.")
@@ -111,7 +112,9 @@ actor DaemonCoordinator {
         // A completed Mac stops here, before publishing "waiting", because
         // launchd starts the daemon again on every XPC connection.
         if isDeviceComplete() {
-            configuration = try? ConfigLoader.load()
+            // Checks the script files: a dry run goes on from here, and Retry
+            // failed items runs provisioning with this configuration.
+            configuration = try? ConfigLoader.load(fileChecks: .live)
             // A dry run still runs on a completed Mac; it persists nothing.
             if configuration?.dryRun != true {
                 log("device marker present — nothing to do")
@@ -125,7 +128,10 @@ actor DaemonCoordinator {
 
         // Nothing left to retry automatically: report the last result without
         // re-running preflight or device naming.
-        if configuration == nil { configuration = try? ConfigLoader.load() }
+        // Checks the script files: this decides whether the wait below is
+        // skipped and whether the last result stands, and Retry failed items
+        // runs provisioning with this configuration.
+        if configuration == nil { configuration = try? ConfigLoader.load(fileChecks: .live) }
         // A dry run whose preflight already failed over Setup Assistant
         // reports that result again instead of retrying, so a window that
         // starts the daemon does not get a new failure (and window) each time.
@@ -325,28 +331,33 @@ actor DaemonCoordinator {
 
     private func waitForConfiguration() async -> Configuration? {
         let deadline = ContinuousClock.now + .seconds(Self.configWaitSeconds)
-        // Polled every five seconds: a problem is logged once, until it changes.
-        var lastProblem: String?
-        func logProblem(_ problem: String) {
-            guard problem != lastProblem else { return }
-            lastProblem = problem
-            log(problem)
+        // Polled every five seconds: a problem is logged once, until it
+        // changes. Each line is its own log entry, so onboard.log keeps one
+        // entry per line.
+        var lastProblem: [String]?
+        func logProblem(_ lines: [String]) {
+            guard lines != lastProblem else { return }
+            lastProblem = lines
+            lines.forEach { log($0) }
         }
         while ContinuousClock.now < deadline {
             do {
+                // Decides whether provisioning may run: script files are checked.
                 return try ConfigLoader.load(fileChecks: .live)
             } catch let error as ConfigLoadError {
                 switch error {
                 case .fileNotFound:
                     break
-                case .invalid:
-                    // The description lists every error.
-                    logProblem("\(error.description)\nstill polling for a fixed profile")
+                case .invalid(let errors):
+                    logProblem(
+                        ["configuration invalid (\(errors.count) error(s)); still polling for a fixed profile"]
+                            + errors.map { "configuration error: \($0.description)" }
+                    )
                 default:
-                    logProblem("configuration unreadable: \(error.description)")
+                    logProblem(["configuration unreadable: \(error.description)"])
                 }
             } catch {
-                logProblem("configuration load error: \(error.localizedDescription)")
+                logProblem(["configuration load error: \(error.localizedDescription)"])
             }
             try? await Task.sleep(for: .seconds(5))
         }

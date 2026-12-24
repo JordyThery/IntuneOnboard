@@ -215,7 +215,7 @@ sudo cat /var/log/IntuneOnboard/onboard.log
 | Symptom | Cause |
 |---|---|
 | No window at all | `requireADE` is on and the Mac was not enrolled through ADE. `onboardd status` reports `not applicable (requireADE)`. |
-| "Waiting for the configuration profile…" | The profile has not arrived, is assigned to a user group, or is invalid (for example a misspelled key). For an invalid profile, `onboard.log` gives only the number of errors; `validate-config` names each key. |
+| "Waiting for the configuration profile…" | The profile has not arrived, is assigned to a user group, or is invalid (for example a misspelled key). For an invalid profile, `onboard.log` lists each error once, on its own line, and `validate-config` prints the same list. A missing or insecure `path` script file also makes the profile invalid here. |
 | Upload error `-2016341103` | The Preference file template was used; use Custom. |
 | Provisioning does not run again | It already completed. Run `sudo "$ONBOARDD" reset --device` to repeat it. |
 | Steps succeed but nothing changes | `dryRun` is still set. |

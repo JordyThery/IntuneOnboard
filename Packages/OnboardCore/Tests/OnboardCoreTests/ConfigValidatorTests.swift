@@ -106,4 +106,56 @@ import Testing
             #expect(error.description.contains(missing))
         }
     }
+
+    enum ScriptFileState: CaseIterable, Sendable {
+        case inUnreadableFolder, removed
+    }
+
+    /// The app loads the settings at login as the signed-in user. A script
+    /// file in a folder that user cannot read, or one that was removed after
+    /// provisioning, must not stop onboarding. Real files on disk, so the
+    /// live check sees the same thing the user does.
+    @Test(arguments: ScriptFileState.allCases)
+    func theAppLoadsTheSettingsWhateverTheScriptFile(_ state: ScriptFileState) throws {
+        let fileManager = FileManager.default
+        let folder = fileManager.temporaryDirectory.appending(path: UUID().uuidString)
+        try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer {
+            try? fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+            try? fileManager.removeItem(at: folder)
+        }
+        let scriptFolder = folder.appending(path: "Scripts")
+        try fileManager.createDirectory(at: scriptFolder, withIntermediateDirectories: true)
+        let script = scriptFolder.appending(path: "setup.sh")
+        try Data("#!/bin/sh\nexit 0\n".utf8).write(to: script)
+
+        switch state {
+        case .inUnreadableFolder:
+            try fileManager.setAttributes([.posixPermissions: 0o000], ofItemAtPath: scriptFolder.path)
+        case .removed:
+            try fileManager.removeItem(at: script)
+        }
+        // The real disk check can no longer see the file.
+        #expect(ConfigValidator.FileChecks.live.attributesOfItem(script.path) == nil)
+
+        let settings: [String: Any] = [
+            "provisioning": ["items": [["id": "setup", "kind": "script", "path": script.path]]],
+            "onboarding": ["items": [
+                ["id": "welcome", "kind": "message"],
+                ["id": "done", "kind": "message"],
+            ]],
+        ]
+        let file = folder.appending(path: "settings.plist")
+        try PropertyListSerialization.data(fromPropertyList: settings, format: .xml, options: 0).write(to: file)
+
+        // As the app does at login: no fileChecks argument.
+        let configuration = try ConfigLoader.load(managedPath: file.path)
+        #expect(configuration.onboarding?.items.map(\.id) == ["welcome", "done"])
+        #expect(configuration.provisioning?.items.map(\.id) == ["setup"])
+
+        // The daemon's check still refuses the same settings.
+        #expect(throws: ConfigLoadError.self) {
+            try ConfigLoader.load(managedPath: file.path, fileChecks: .live)
+        }
+    }
 }

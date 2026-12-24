@@ -13,6 +13,15 @@ public enum ConfigLoader {
     /// runs as the user, who may not be able to see them, and they may be
     /// gone once provisioning is done; neither may invalidate the rest of the
     /// settings. `ScriptAction` always checks a file before running it.
+    ///
+    /// Pass `.live` wherever the result decides whether provisioning may
+    /// run: the daemon's `performRun` and `waitForConfiguration` (Retry
+    /// failed items reuses that configuration), and `validate-config`. Leave
+    /// the default where the settings are only read: the app (including the
+    /// `allowQuit` lock), the provisioning window, onboarding root operations
+    /// (including `demoteUser`), `status`, logging settings (also for the
+    /// reset log line). Unlike this function, `parseAndValidate` and
+    /// `ConfigValidator.validate` check the files by default.
     public static func load(
         overridePath: String? = nil,
         managedPath: String = managedPreferencesPath,
@@ -52,6 +61,10 @@ public enum ConfigLoader {
     }
 
     /// Parses, then validates the whole tree.
+    ///
+    /// Checks script files on disk by default (`.live`), unlike `load`,
+    /// which skips them unless asked. `load` always passes its own value;
+    /// a caller that only reads the settings must pass `.skipped`.
     public static func parseAndValidate(
         _ root: [String: Any],
         fileChecks: ConfigValidator.FileChecks = .live
