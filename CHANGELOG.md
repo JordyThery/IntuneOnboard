@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.1 — 2026-12-24
 
 ### Fixed
 
@@ -12,7 +12,8 @@
   instead of `/tmp`.
 - Onboarding no longer stays away when a provisioning script given with
   `path` has been removed since, or is in a folder that only root can read.
-  This affects versions 1.0.1 to 1.4.0.
+  This affects versions 1.0.1 to 1.4.0. Contributed by
+  [@MTL667](https://github.com/MTL667).
 - `onboard.log` lists every error in an invalid settings profile, each on
   its own line, instead of only the number of errors, and logs them once
   instead of every five seconds.

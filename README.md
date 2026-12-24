@@ -97,7 +97,7 @@ notarized build. See [`Docs/TestRunbook.md`](Docs/TestRunbook.md).
 
 ## Status
 
-1.4.0 is the current release. It has run in production; pilot it on a few Macs
+1.4.1 is the current release. It has run in production; pilot it on a few Macs
 before deploying fleet-wide. Changes are listed in
 [`CHANGELOG.md`](CHANGELOG.md).
 
