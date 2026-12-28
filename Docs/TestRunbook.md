@@ -5,7 +5,7 @@
 ```sh
 security find-identity -v -p codesigning | grep "Developer ID Application"
 security find-identity -v | grep "Developer ID Installer"
-xcrun notarytool store-credentials intuneonboard-notary
+xcrun notarytool store-credentials jordy-notary
 ```
 
 `store-credentials` needs an Apple ID and an app-specific password. Xcode's
@@ -17,7 +17,7 @@ account sign-in is not used by `notarytool`.
 TEAM_ID="<TEAMID>" \
 DEVELOPER_ID_APP="Developer ID Application: <name> (<TEAMID>)" \
 DEVELOPER_ID_INSTALLER="Developer ID Installer: <name> (<TEAMID>)" \
-NOTARY_PROFILE="intuneonboard-notary" \
+NOTARY_PROFILE="jordy-notary" \
 Scripts/build-pkg.sh
 ```
 
@@ -30,7 +30,7 @@ To notarize an existing package:
 
 ```sh
 xcrun notarytool submit dist/IntuneOnboard-<version>.pkg \
-    --keychain-profile intuneonboard-notary --wait
+    --keychain-profile jordy-notary --wait
 xcrun stapler staple dist/IntuneOnboard-<version>.pkg
 ```
 
