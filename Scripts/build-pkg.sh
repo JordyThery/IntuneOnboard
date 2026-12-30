@@ -4,7 +4,7 @@
 #   TEAM_ID                  e.g. ABCDE12345
 #   DEVELOPER_ID_APP         "Developer ID Application: Name (TEAM)"
 #   DEVELOPER_ID_INSTALLER   "Developer ID Installer: Name (TEAM)"
-#   NOTARY_PROFILE           notarytool keychain profile (jordy-notary on Jordy's Mac)
+#   NOTARY_PROFILE           notarytool keychain profile, e.g. "<notary profile>"
 #   VERSION                  optional; defaults to the latest git tag
 #
 # Without DEVELOPER_ID_* the package is unsigned. Deletes build/ and dist/.
