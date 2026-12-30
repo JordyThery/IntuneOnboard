@@ -5,7 +5,8 @@ Mac. Only the last step changes anything.
 
 ## 1. Run the demo
 
-Download `IntuneOnboard-<version>.pkg` from the
+Download `IntuneOnboard-<version>.pkg` (for 1.4.1:
+`IntuneOnboard-1.4.1-G2.pkg`) from the
 [latest release](https://github.com/JordyThery/IntuneOnboard/releases/latest)
 and install it. Without a settings profile, the app then opens a window that
 waits ten minutes for one. Quit it with **⌘Q**; the demo doesn't need it.

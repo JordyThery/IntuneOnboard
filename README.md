@@ -35,7 +35,8 @@ omitted.
 
 ## Installation
 
-Download `IntuneOnboard-<version>.pkg` from the
+Download `IntuneOnboard-<version>.pkg` (for 1.4.1:
+`IntuneOnboard-1.4.1-G2.pkg`) from the
 [latest release](https://github.com/JordyThery/IntuneOnboard/releases/latest)
 and deploy it in Intune as a **required** line-of-business app, after the
 settings profile. [`Docs/GettingStarted.md`](Docs/GettingStarted.md) walks

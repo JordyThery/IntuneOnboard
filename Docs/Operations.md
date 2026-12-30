@@ -20,9 +20,9 @@ Assign everything to the same **device** group, in this order.
    Configuration → macOS → Templates → **Custom**, with **Deployment channel**
    set to **Device channel**. The Preference file template rejects it
    (`-2016341103`), and user-assigned profiles are not read.
-2. **Package** (required). `IntuneOnboard-<version>.pkg` as a line-of-business
-   app, assignment **required**. Intune redeploys when the build number
-   changes.
+2. **Package** (required). `IntuneOnboard-<version>.pkg` (for 1.4.1:
+   `IntuneOnboard-1.4.1-G2.pkg`) as a line-of-business app, assignment
+   **required**. Intune redeploys when the build number changes.
 3. **Background items profile** (recommended).
    `managed-login-items.mobileconfig` as a Custom profile. Without it, macOS
    shows "Background Items Added" and lets the user disable the agent.
